@@ -1,0 +1,12 @@
+{
+  "name": "skylight-p2p-qa",
+  "private": true,
+  "version": "0.2.1",
+  "scripts": {
+    "test": "playwright test",
+    "serve": "node qa/server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0"
+  }
+}
