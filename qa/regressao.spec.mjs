@@ -67,3 +67,32 @@ test('regressão: convite de uso único, tentativas de sinalização e limites d
   for(const c of clients){for(const p of c.pages())await p.evaluate(()=>reset()).catch(()=>{});await c.close();}
  }
 });
+
+test('o convidado se apresenta uma única vez mesmo com o canal já aberto', async ({page}) => {
+  await page.goto('/');
+  const results = await page.evaluate(() => {
+    mode = 'guest';
+    nick = 'Convidado QA';
+    function simulate(initialState, closed = false) {
+      const sent = [];
+      const channel = {
+        readyState: initialState,
+        bufferedAmount: 0,
+        send: data => sent.push(JSON.parse(data)),
+      };
+      bind({closed}, channel);
+      const beforeOpen = sent.length;
+      channel.readyState = 'open';
+      channel.onopen?.();
+      channel.onopen?.();
+      return {beforeOpen, sent};
+    }
+    return [simulate('open'), simulate('connecting'), simulate('open', true)];
+  });
+  const hello = {type:'hello', nick:'Convidado QA'};
+  expect(results).toEqual([
+    {beforeOpen:1, sent:[hello]},
+    {beforeOpen:0, sent:[hello]},
+    {beforeOpen:0, sent:[]},
+  ]);
+});

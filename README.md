@@ -1,4 +1,4 @@
-# SkyLight P2P 0.3.0
+# SkyLight P2P 0.3.1
 
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 

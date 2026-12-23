@@ -1158,7 +1158,7 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> Conexão direta via WebRTC</span
-      ><span>SkyLight P2P · v0.3.0</span>
+      ><span>SkyLight P2P · v0.3.1</span>
     </footer>
     <dialog id="guide" aria-labelledby="guideTitle">
       <div class="row">
@@ -1580,13 +1580,18 @@
       }
       function bind(p, dc) {
         p.dc = dc;
-        dc.onopen = () => {
-          if (p.closed) return;
+        function onOpen() {
+          if (p.closed || dc.readyState !== 'open') return;
+          dc.onopen = null;
           if (mode === 'guest') {
-            sendWire(p, { type: 'hello', nick });
+            if (!sendWire(p, { type: 'hello', nick })) {
+              closePeer(p);
+              status('Não foi possível entrar na sala. Peça um novo convite.');
+              return;
+            }
             status('Canal de dados aberto; aguardando confirmação.');
           } else status('Convidado conectando…');
-        };
+        }
         dc.onclose = () => {
           if (p.closed) return;
           closePeer(p);
@@ -1647,6 +1652,9 @@
             }
           } catch {}
         };
+        // O canal recebido pode já estar aberto quando o navegador entrega o evento datachannel.
+        if (dc.readyState === 'open') onOpen();
+        else dc.onopen = onOpen;
       }
       const WORDS =
         'abelha abacate abacaxi abrigo acervo acorde acude adega agulha alecrim algodao alface aliança ameixa amigo amor amora ancora anel anjo areia arvore astro aurora aveia azul baleia bambu banana bandeira barco batata beija bemtevi bicho bloco bola bolha bolsa bonita bosque brasa brisa broto bule buriti cacto cadeira cafe caixa cajá caju calma cama campo canoa canto capa capim caracol carinho casa castanha castelo cedro ceu chave chuva cinema ciranda coco coelho colina cometa concha coral corda coruja cravo cristal dado dama dente diamante doce duna eco elefante estrela fada farol feijao feira festa fita flor floresta folha fonte forno fruta fogo foca gaita galho galo gato gelo gema gigante girafa girassol goiaba grama grilo ilha imã jabuti jacaré janela jardim jarra jasmin joia jornal lago lagosta laranja lavanda leao lebre leite lenha leque lima limao linha livro lobo loja lua luz macaco madeira mala manga mar marfim marte mate mel menta milho mimo mirante moeda moinho morango morro mosaico motor mundo musica nabo navio neblina neve ninho noite norte nuvem ostra ouro outono ovelha paisagem palha palmeira panela papel parque pato pedra peixe pena penhasco pepino pera perola piano pinha pinheiro pipa pipoca praia prata prato primavera ponte porco pote polvo queijo quintal rabanete raio raiz ramo raposa rede remanso remo rena rio rocha roda rosa rubi sabiá sabao saco safira sal salgueiro sapo seda semente serra sino sol sombra sonho sorvete sul tambor tangerina tapete tatu tecla tecido terra tigre tinta tomate torre trevo trigo tulipa turquesa uva vaga vaga-lume vale varanda vaso vela vento verao verde vidro viola violeta vitral zebra'
