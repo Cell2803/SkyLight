@@ -1,14 +1,21 @@
-# SkyLight P2P
+# SkyLight P2P 0.3.0
 
-Aplicativo de comunicação descentralizada, em português, com comunidades hospedadas pelo anfitrião e transporte WebRTC.
+Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
+
+## Primeira conversa
+
+1. Abra o site em HTTPS, escolha um apelido e dê um nome à comunidade. Clique em **Criar sala**. Se o campo de senha estiver vazio, o app gera uma senha aleatória.
+2. Copie o link do convite e envie a senha por um canal separado. O link contém o nome da comunidade e duas palavras no fragmento da URL. Quem recebe o link pode ver esses dados. A senha fica fora dele.
+3. O convidado abre o link, preenche apelido e senha e confirma a entrada. Também é possível informar a comunidade e as duas palavras manualmente.
+4. Para convidar outra pessoa, gere um novo convite. Cada um vale por cinco minutos e é de uso único. A sala aceita até 20 convidados.
+5. Abra a lista de participantes no cabeçalho da conversa. No celular, alterne entre **Sala** e **Conversa**. Encerrar a sessão limpa a tela local. Quando o anfitrião sai, a sala deixa de funcionar.
+
+O Supabase auxilia a troca de dados de negociação criptografados. O anfitrião lê e retransmite as mensagens para a sala. Cada participante mantém até 300 mensagens em memória. Novos convidados recebem até 30 mensagens recentes. O transporte direto pode falhar em redes que exigem um servidor TURN.
 
 ## Desenvolvimento e recuperação
 
-- `index.html`: versão corrente de homologação.
-- `historico/`: pacotes originais e relatórios de versões anteriores, sem sobrescrita.
-- `qa/`: testes automatizados.
-- `.github/workflows/`: integração contínua.
+O aplicativo é um único arquivo estático, `index.html`. Com Node.js 22 na raiz do repositório, execute `npm install --no-package-lock --ignore-scripts --no-audit --no-fund` e `npm run serve`. Acesse a porta local 4173 e reinicie o servidor após editar o HTML.
 
-A versão 0.1 foi confirmada pelo usuário. A versão 0.2.1 passou por testes simulados, mas ainda necessita de testes reais de navegador. Não publicar automaticamente no Netlify antes da aprovação. Não armazenar credenciais privadas neste repositório.
+Para rodar a suíte, pare o servidor manual, instale o Chromium com `npx playwright install --with-deps chromium` e execute `npm test`. O Playwright inicia o servidor de teste. Os testes em `qa/` usam WebRTC real com sinalização simulada por padrão. A opção `live_signal` do fluxo manual em `.github/workflows/qa.yml` usa o serviço real nos testes de pareamento. Testes na mesma máquina não comprovam conectividade entre redes públicas distintas.
 
-A integração contínua deve executar em navegadores reais; testes na mesma máquina não comprovam conectividade entre redes públicas distintas.
+Para publicar, use somente o `index.html` aprovado na raiz do pacote. Não publicar automaticamente no Netlify antes da aprovação. Não armazenar credenciais privadas neste repositório. Preserve os arquivos originais em `historico/`.

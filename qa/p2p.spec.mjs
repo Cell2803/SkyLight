@@ -119,3 +119,114 @@ test('formulário, cancelamento, expiração e criptografia',async({browser})=>{
   }
  }finally{await p.evaluate(()=>reset()).catch(()=>{});await c.context.close()}
 });
+
+async function observeConnections(page) {
+  await page.evaluate(() => {
+    window.connectionLog = [];
+    const seen = new WeakSet();
+    const started = performance.now();
+    setInterval(() => {
+      for (const {pc} of peers.values()) {
+        if (seen.has(pc)) continue;
+        seen.add(pc);
+        const record = () => {
+          const candidates = description => (description?.sdp.match(/^a=candidate:/gm) || []).length;
+          window.connectionLog.push({
+            ms: Math.round(performance.now() - started),
+            signaling: pc.signalingState, ice: pc.iceConnectionState,
+            connection: pc.connectionState, gathering: pc.iceGatheringState,
+            local: candidates(pc.localDescription), remote: candidates(pc.remoteDescription)
+          });
+        };
+        record();
+        for (const event of ['signalingstatechange','iceconnectionstatechange','connectionstatechange','icegatheringstatechange']) {
+          pc.addEventListener(event, record);
+        }
+      }
+    }, 100);
+  });
+}
+
+test('convite por link no celular, participantes e mensagens não lidas', async ({browser}, info) => {
+  test.skip(live, 'Este teste usa sinalização local e não cria convites no serviço ao vivo.');
+  const f = fixture();
+  const host = await client(browser, f);
+  const guest = await client(browser, f);
+  const h = host.page, g = guest.page;
+  const room = 'Céu & mar #1 + amigos';
+  try {
+    for (const p of [h, g]) await p.setViewportSize({width: 390, height: 844});
+    await observeConnections(h);
+    await h.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText: async text => { window.lastCopy = text; }}
+    }));
+    await h.locator('#nick').fill('Lua');
+    await h.locator('#room').fill(room);
+    const words = await invite(h, true);
+    const password = await h.locator('#password').inputValue();
+    expect(password).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    await expect(h.locator('#password')).toHaveAttribute('type','password');
+    await expect(h.locator('#remaining')).toHaveText(/^[0-5]:[0-5]\d$/);
+    await h.locator('#copyLink').click();
+    const link = new URL(await h.evaluate(() => window.lastCopy));
+    expect(link.search).toBe('');
+    expect(link.href).not.toContain(password);
+    expect(Object.fromEntries(new URLSearchParams(link.hash.slice(1)))).toEqual({sala:room,convite:words});
+    expect(link.origin).toBe(new URL(h.url()).origin);
+
+    await g.goto(link.href);
+    await observeConnections(g);
+    expect(new URL(g.url()).hash).toBe('');
+    await expect(g.locator('#room')).toHaveValue(room);
+    await expect(g.locator('#password')).toHaveValue('');
+    await expect(g.locator('#host')).toBeHidden();
+    await g.locator('#nick').fill('Sol');
+    await g.locator('#password').fill(password);
+    await g.locator('#guest').click();
+    await expect(g.locator('#incoming')).toHaveValue(words);
+    await g.locator('#accept').click();
+    await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
+    await expect(g.locator('#chat')).toBeVisible();
+    await expect(h.locator('#copyLink')).toBeHidden();
+    await expect(h.locator('#remaining')).toHaveText('');
+    await expect(g.locator('#count')).toHaveText('2');
+    await g.locator('#members').click();
+    await expect(g.locator('#membersList li')).toHaveCount(2);
+    await expect(g.locator('#membersList li').first()).toContainText('Lua');
+    await expect(g.locator('#membersList li').last()).toContainText('Você');
+    await g.locator('#roster .close').click();
+    await send(g, 'Olá pelo celular');
+    await expect(h.locator('#unread')).toHaveText('1');
+    await h.locator('#tabChat').click();
+    await expect(h.locator('#unread')).toBeHidden();
+    await expect(h.locator('#history')).toContainText('Olá pelo celular');
+    await expect(h.locator('#count')).toHaveText('2');
+    await g.locator('#tabRoom').click();
+    await g.locator('#stop').click();
+    await expect(h.locator('#count')).toHaveText('1');
+    await expect(h.locator('#membersList')).not.toContainText('Sol');
+    await expect(g.locator('#history .msg')).toHaveCount(0);
+    await expect(g.locator('#host')).toBeVisible();
+    for (const p of [h, g]) {
+      expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  } finally {
+    const events = await Promise.all([h,g].map(p => p.evaluate(() => window.connectionLog).catch(() => [])));
+    await info.attach('conexoes', {body:JSON.stringify({host:events[0],guest:events[1]}),contentType:'application/json'});
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test('link inválido não inicia sessão e pode ser descartado com segurança', async ({page}) => {
+  await page.goto('/#sala=Teste&convite=lua-lua-lua');
+  await expect(page.locator('#status')).toContainText('Link inválido');
+  await expect(page.locator('#room')).toHaveValue('');
+  await expect(page.locator('#send')).toBeDisabled();
+  await page.goto('/#sala=Teste&convite=lua-sol');
+  await expect(page.locator('#room')).toHaveValue('Teste');
+  await page.locator('#dismiss').click();
+  await expect(page.locator('#room')).toHaveValue('');
+  await expect(page.locator('#incoming')).toHaveValue('');
+  await expect(page.locator('#host')).toBeVisible();
+});
