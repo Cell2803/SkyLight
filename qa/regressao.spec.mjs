@@ -96,3 +96,30 @@ test('o convidado se apresenta uma única vez mesmo com o canal já aberto', asy
     {beforeOpen:0, sent:[]},
   ]);
 });
+
+test('anfitrião aguarda o canal abrir para confirmar uma apresentação antecipada', async ({page}) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    mode = 'host';
+    nick = 'Lua';
+    room = 'Sala de teste';
+    const sent = [];
+    const channel = {
+      readyState: 'connecting', bufferedAmount: 0,
+      send: data => sent.push(JSON.parse(data).type),
+    };
+    const peer = {id:'guest', ready:false, closed:false};
+    peers.set(peer.id, peer);
+    bind(peer, channel);
+    const hello = {data:JSON.stringify({type:'hello',nick:'Sol'})};
+    channel.onmessage(hello);
+    const before = {ready:peer.ready, count:sent.length};
+    channel.readyState = 'open';
+    channel.onopen?.();
+    channel.onmessage(hello);
+    return {before, ready:peer.ready, sent};
+  });
+  expect(result).toEqual({
+    before:{ready:false, count:0}, ready:true, sent:['welcome','members']
+  });
+});

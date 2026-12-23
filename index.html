@@ -1580,6 +1580,21 @@
       }
       function bind(p, dc) {
         p.dc = dc;
+        // A apresentação pode chegar antes do evento de abertura no anfitrião.
+        function welcome() {
+          if (p.closed || p.ready || !p.name || dc.readyState !== 'open') return;
+          if (!sendWire(p, { type: 'welcome', room })) {
+            closePeer(p);
+            status('Não foi possível confirmar a entrada. Gere outro convite.');
+            return;
+          }
+          p.ready = true;
+          clearTimeout(p.connectionTimer);
+          syncRoster();
+          for (const m of history.slice(-30)) sendWire(p, { type: 'message', message: m });
+          status('Conexão direta estabelecida.', true);
+          refresh();
+        }
         function onOpen() {
           if (p.closed || dc.readyState !== 'open') return;
           dc.onopen = null;
@@ -1590,7 +1605,8 @@
               return;
             }
             status('Canal de dados aberto; aguardando confirmação.');
-          } else status('Convidado conectando…');
+          } else if (p.name) welcome();
+          else status('Convidado conectando…');
         }
         dc.onclose = () => {
           if (p.closed) return;
@@ -1612,14 +1628,8 @@
                 x.nick.trim() &&
                 x.nick.length <= 40
               ) {
-                p.name = x.nick.trim();
-                p.ready = true;
-                clearTimeout(p.connectionTimer);
-                sendWire(p, { type: 'welcome', room });
-                syncRoster();
-                for (const m of history.slice(-30)) sendWire(p, { type: 'message', message: m });
-                status('Conexão direta estabelecida.', true);
-                refresh();
+                p.name ??= x.nick.trim();
+                welcome();
               } else if (
                 p.ready &&
                 x.type === 'send' &&
