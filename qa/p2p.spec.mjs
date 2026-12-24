@@ -391,22 +391,52 @@ test('chamada em grupo, compartilhamento, correção da senha e remoção', asyn
       await g.locator('#camera').click();
       for (const p of [h,g,b]) await expect.poll(() => p.evaluate(() => links.size)).toBe(0);
     });
-    await test.step('tela e câmera em canais independentes', async () => {
+    await test.step('vídeo e som da tela separados da câmera e do microfone', async () => {
       for (const key of ['camera','screen']) {
         await h.locator('#' + key).click();
+        if (key === 'screen') await h.locator('#startScreen').click();
         await expect(h.locator('#callStatus')).not.toContainText(/indisponível|sem permissão/);
         await expect(h.locator('#' + key)).toHaveAttribute('aria-pressed','true',{timeout:9000});
       }
       await expect.poll(() => g.locator('#gallery video:visible').evaluateAll(v => v.filter(x => x.videoWidth > 0).length),
         {timeout:18000}).toBe(2);
+      await expect(h.locator('#shareState')).toHaveText('Tela com áudio', {timeout:4000});
+      await expect(h.locator('#mic')).toHaveAttribute('aria-pressed','false');
+      await expect(h.locator('audio')).toHaveCount(0);
+      expect(await h.evaluate(() => localCall.tracks.screen.contentHint)).toBe('motion');
+      for (const p of [g,b]) {
+        await expect.poll(() => p.evaluate(async () => {
+          const link = links.get('host');
+          if (!link?.audio.screenAudio || link.audio.mic) return false;
+          const receiver = link.pc.getReceivers().find(r => r.track === link.tracks.screenAudio);
+          const stats = [...(await receiver.getStats()).values()];
+          return stats.some(s => s.type === 'inbound-rtp' && s.kind === 'audio' && s.bytesReceived > 0)
+            && !link.audio.screenAudio.paused && !link.audio.screenAudio.muted;
+        }),{timeout:12000}).toBe(true);
+      }
+      await h.locator('#shareStats').click();
+      await expect(h.locator('#outboundStats')).toContainText('Codificador',{timeout:5000});
+      await h.locator('#refreshStats').click();
+      await expect(h.locator('#outboundStats')).toContainText('Sol');
+      console.log('Envio WebRTC', await h.locator('#outboundStats p').allTextContents());
+      await h.locator('#statsDialog .close').click();
+      await h.locator('#mic').click();
+      await expect(g.locator('audio')).toHaveCount(2);
       await g.locator('.presenting').click();
       await expect(g.locator('#focusDialog')).toBeVisible();
       await h.evaluate(() => {
+        window.testAudio = localCall.tracks.screenAudio;
         const t = localCall.tracks.screen;
         t.stop();
         t.dispatchEvent(new Event('ended'));
       });
       await expect(g.locator('#focusDialog')).not.toBeVisible();
+      await expect(g.locator('audio')).toHaveCount(1);
+      expect(await g.evaluate(() => Object.keys(links.get('host').audio))).toEqual(['mic']);
+      expect(await h.evaluate(() => [window.testAudio.readyState,localCall.tracks.mic.readyState]))
+        .toEqual(['ended','live']);
+      await h.locator('#mic').click();
+      await expect(g.locator('audio')).toHaveCount(0);
       await expect(g.locator('#gallery video:visible')).toHaveCount(1);
       await send(h,'Mensagem durante a chamada');
       await expect(g.locator('#history')).toContainText('Mensagem durante a chamada');

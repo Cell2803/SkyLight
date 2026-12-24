@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#090f1c" />
     <meta name="description" content="Crie uma sala temporária no SkyLight e converse por convite, sem cadastro. A senha é compartilhada separadamente." />
     <title>SkyLight P2P · Comunidades privadas</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="SkyLight" />
     <link
@@ -808,7 +808,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/media.css" />
+    <link rel="stylesheet" href="./media.css" />
   </head>
   <body>
     <svg aria-hidden="true" class="symbols">
@@ -1041,6 +1041,7 @@
             <svg class="icon" aria-hidden="true"><use href="#i-people" /></svg> <span id="count">0</span>
           </button>
         </div>
+        <p id="callsUnavailable" role="status" hidden>Chamadas indisponíveis. O chat continua funcionando. Reabra o app com internet para tentar novamente.</p>
         <section id="call" hidden aria-label="Chamada de voz e vídeo">
           <div id="gallery"></div>
           <div id="controls">
@@ -1050,6 +1051,10 @@
             <button id="hangup" title="Sair da chamada" aria-label="Sair da chamada"><svg class="icon" aria-hidden="true"><use href="#i-call"/></svg><span>Sair</span></button>
           </div>
           <p id="callStatus" role="status"></p>
+          <div id="sharing" hidden>
+            <span id="shareState" role="status"></span>
+            <button id="shareStats" class="quiet" aria-haspopup="dialog">Detalhes</button>
+          </div>
           <button id="listen" class="primary" hidden>Ativar áudio recebido</button>
         </section>
         <div class="log">
@@ -1215,7 +1220,7 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> Conexão direta via WebRTC</span
-      ><span>SkyLight P2P · v0.4.0</span>
+      ><span>SkyLight P2P · v0.5.0</span>
     </footer>
     <dialog id="installHelp" aria-labelledby="installTitle">
       <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
@@ -1253,9 +1258,9 @@
       </p>
       <h3>Voz, vídeo e tela</h3>
       <p>Na conversa, toque no telefone para entrar com o microfone e a câmera desligados. Até seis pessoas
-        podem participar da chamada. Quem entrar poderá ouvir e ver o que você ativar. Use Tela em navegadores
-        compatíveis e selecione uma janela ou guia. O som da tela não é compartilhado. Toque na imagem para
-        ampliar. Sair da chamada mantém o chat aberto.</p>
+        podem participar da chamada. Quem entrar poderá ouvir e ver o que você ativar. Em Tela, escolha
+        Vídeo para movimento ou Texto para economizar recursos. Para transmitir som, compartilhe a guia do
+        vídeo e permita o áudio também no navegador. Toque na imagem para ampliar. Sair da chamada mantém o chat aberto.</p>
       <h3>Privacidade e conexão</h3>
       <p>
         O anfitrião deve ficar online. Ele recebe e distribui as mensagens e os apelidos pelo WebRTC. Novos
@@ -1266,6 +1271,34 @@
         O Supabase auxilia o pareamento com dados criptografados. Não recebe o conteúdo do chat. Sem servidor
         de retransmissão (TURN), algumas redes móveis ou corporativas podem impedir a conexão direta.
       </p>
+    </dialog>
+    <dialog id="screenOptions" aria-labelledby="screenTitle">
+      <div class="row">
+        <h2 id="screenTitle">Compartilhar tela</h2>
+        <button class="iconOnly close" aria-label="Cancelar compartilhamento"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+      </div>
+      <fieldset>
+        <legend>O que você vai mostrar?</legend>
+        <label><input id="videoMode" type="radio" name="shareMode" checked />
+          <span>Vídeo <small id="motionHint"></small></span></label>
+        <label><input id="textMode" type="radio" name="shareMode" />
+          <span>Texto <small>Mais detalhes e menor consumo</small></span></label>
+      </fieldset>
+      <label><input type="checkbox" id="includeAudio" checked /> Incluir áudio da tela</label>
+      <p>Para transmitir som, selecione a guia do vídeo e marque a opção de áudio no navegador.
+        O áudio do sistema pode incluir notificações e vozes da chamada.</p>
+      <button id="startScreen" class="primary wide">Escolher o que compartilhar</button>
+    </dialog>
+    <dialog id="statsDialog" aria-labelledby="statsTitle">
+      <div class="row">
+        <h2 id="statsTitle">Transmissão da tela</h2>
+        <button class="iconOnly close" aria-label="Fechar detalhes"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+      </div>
+      <p id="captureStats"></p>
+      <div id="outboundStats" aria-live="polite"></div>
+      <p>O navegador escolhe o codificador. Eficiência energética não confirma o uso da GPU.
+        Se houver limite de CPU ou de rede, tente desligar a câmera ou compartilhar só a guia do vídeo.</p>
+      <button id="refreshStats" class="secondary wide">Atualizar dados</button>
     </dialog>
     <dialog id="focusDialog" aria-labelledby="focusTitle">
       <div class="row"><h2 id="focusTitle"></h2><button class="iconOnly close" aria-label="Fechar ampliação"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button></div>
@@ -1304,6 +1337,8 @@
       const $ = (id) => document.getElementById(id),
         enc = new TextEncoder(),
         dec = new TextDecoder();
+      // Text chat can start before the optional media script arrives.
+      let calls = null;
       let pairingToken = null,
         pollTimer = null,
         deadline = 0;
@@ -1472,7 +1507,7 @@
           p.pc.close();
         } catch {}
         peers.delete(p.id);
-        if (hostPeer === p) leaveCall(false);
+        if (hostPeer === p) calls?.leaveCall(false);
         if (pending === p) {
           pending = null;
           clearInvite();
@@ -1585,10 +1620,10 @@
         const connected = [...peers.values()].filter(
           (p) => p.ready && !p.closed && p.dc?.readyState === 'open',
         );
-        roster = [{ id: 'host', name: nick, call: localFlags() }, ...connected.map((p) => ({ id: p.id, name: p.name, call: p.call }))];
+        roster = [{ id: 'host', name: nick, call: calls?.localFlags() }, ...connected.map((p) => ({ id: p.id, name: p.name, call: p.call }))];
         for (const p of connected) sendWire(p, { type: 'members', members: roster });
         renderRoster();
-        syncCall();
+        calls?.syncCall();
       }
       function receiveRoster(data) {
         if (!Array.isArray(data) || !data.length || data.length > LIMIT + 1 || data[0]?.id !== 'host') return;
@@ -1605,9 +1640,9 @@
         )
           return;
         if (new Set(data.map(m => m.id)).size !== data.length) return;
-        roster = data.map(({ id, name, call }) => ({ id, name, call: readFlags(call) }));
+        roster = data.map(({ id, name, call }) => ({ id, name, call: calls?.readFlags(call) }));
         renderRoster();
-        syncCall();
+        calls?.syncCall();
       }
       function refresh() {
         const host = mode === 'host',
@@ -1624,7 +1659,8 @@
               : 'Aguardando anfitrião'
             : 'Fora de uma sala';
         $('message').disabled = $('send').disabled = !active;
-        updateCallControls();
+        calls?.updateCallControls();
+        $('callsUnavailable').hidden = !active || !!calls || document.readyState !== 'complete';
         $('chat').classList.toggle('online', active);
         $('title').textContent = mode ? 'geral · ' + room : 'geral';
         $('title').title = $('title').textContent;
@@ -1773,7 +1809,7 @@
           if (p.closed || typeof e.data !== 'string' || e.data.length > MAXWIRE) return;
           try {
             const x = JSON.parse(e.data);
-            if (p.ready && handleCallPacket(p, x)) return;
+            if (p.ready && calls?.handleCallPacket(p, x)) return;
             if (mode === 'host') {
               const attempt = x.attempt ?? 0;
               if (
@@ -1943,7 +1979,9 @@
       }
       // The fragment stays in the browser. Never include passwords or negotiation tokens.
       function inviteURL() {
-        const url = new URL(location.pathname, location.origin);
+        const url = location.protocol === 'file:'
+          ? new URL('https://superb-croissant-2636e0.netlify.app/')
+          : new URL(location.pathname, location.origin);
         url.hash = new URLSearchParams({ sala: room, convite: $('outgoing').value }).toString();
         return url.href;
       }
@@ -2149,7 +2187,7 @@
         }
       }
       function reset() {
-        leaveCall(false);
+        calls?.leaveCall(false);
         clearInvite();
         for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
         epoch++;
@@ -2262,8 +2300,11 @@
       };
       window.addEventListener('pagehide', reset);
       window.addEventListener('hashchange', readInvite);
+      refresh();
+      readInvite();
+      window.addEventListener('load', () => { if (!calls) refresh(); }, {once: true});
     </script>
-    <script src="/call.js"></script>
-    <script src="/install.js"></script>
+    <script src="./call.js" defer></script>
+    <script src="./install.js" defer></script>
   </body>
 </html>

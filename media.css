@@ -51,6 +51,7 @@
 }
 #gallery {
   justify-content: flex-start;
+  overflow-anchor: none;
   overflow-x: auto;
   scrollbar-width: thin;
   scroll-snap-type: x proximity;
@@ -67,7 +68,7 @@
   overflow: hidden;
   opacity: 1;
 }
-#gallery .presenting { order: -1; flex-basis: min(330px, 86%); }
+#gallery .presenting { order: -1; flex-basis: min(330px, 86%); scroll-snap-align: start; }
 .tile .avatar { margin-bottom: 18px; }
 .tile video {
   height: 100%;
@@ -113,6 +114,40 @@
 #hangup svg { transform: rotate(135deg); }
 #callStatus { font-size: 12px; text-align: center; color: #c0d0e1; }
 #callStatus:not(:empty), #listen { margin: 6px auto 0; }
+#callsUnavailable { padding: 10px 18px; font-size: 13px; color: #ffcd90; }
+#sharing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--mint);
+  font-size: 13px;
+}
+#shareStats { min-height: 34px; color: var(--accent); padding: 0 6px; font-size: 13px; }
+#screenOptions fieldset { padding: 0; border: 0; margin: 13px 0; min-width: 0; }
+#screenOptions legend { color: var(--muted); font-size: 14px; }
+#screenOptions label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  margin: 8px 0 0;
+  cursor: pointer;
+  min-height: 38px;
+}
+#screenOptions fieldset label {
+  border-radius: 12px;
+  padding: 10px 13px;
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+#screenOptions label:has(:checked) { border-color: var(--accent); color: var(--accent); }
+#screenOptions label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#screenOptions input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+#screenOptions small { display: block; font-weight: 400; font-size: 13px; }
+#screenOptions p, #statsDialog p { font-size: 13px; overflow-wrap: anywhere; }
+#outboundStats p { padding: 10px; color: var(--text); background: var(--field); border-radius: 10px; }
+#captureStats { color: var(--mint); }
 #focusDialog { width: min(1200px, 98vw); max-height: 96dvh; padding: 8px 14px; }
 #focusVideo { width: 100%; max-height: calc(94dvh - 74px); }
 #chat.calling .scene { display: none; }

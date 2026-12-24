@@ -1,11 +1,9 @@
 'use strict';
-refresh();
-readInvite();
 
 let installPrompt;
 const standalone = matchMedia('(display-mode: standalone)');
 function refreshInstall() {
-  $('install').hidden = standalone.matches || !!navigator.standalone;
+  $('install').hidden = standalone.matches || !!navigator.standalone || location.protocol === 'file:';
   $('promptInstall').hidden = !installPrompt;
 }
 window.addEventListener('beforeinstallprompt', event => {
@@ -39,7 +37,7 @@ window.addEventListener('offline', networkStatus);
 window.addEventListener('online', networkStatus);
 networkStatus();
 refreshInstall();
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch(() => {
     if (navigator.onLine) toast('Abertura offline indisponível neste navegador.');
   });

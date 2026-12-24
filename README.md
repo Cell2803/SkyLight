@@ -1,4 +1,4 @@
-# SkyLight P2P 0.4.0
+# SkyLight P2P 0.5.0
 
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 
@@ -25,15 +25,27 @@ Abra [SkyLight](https://superb-croissant-2636e0.netlify.app) e use **Instalar**.
 
 Após a primeira carga online, a interface pode abrir offline. O cache guarda somente arquivos estáticos da interface. Convites precisam de internet. A senha nunca acompanha o link, inclusive em **Compartilhar link**. Para corrigir a senha antes de conectar, use **Corrigir dados de entrada**. O anfitrião pode abrir a lista de participantes, escolher **Remover** e confirmar. O participante desconectado precisa de outro convite.
 
-Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cada uma pode ligar microfone, câmera e tela separadamente. Clique na imagem para ampliar. O botão **Sair** encerra apenas a chamada. O navegador pode solicitar permissão a cada uso. A transmissão da tela depende de suporte a getDisplayMedia e não inclui o som do dispositivo.
+Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cada uma pode ligar microfone, câmera e tela separadamente. Clique na imagem para ampliar. O botão **Sair** encerra apenas a chamada. O navegador pode solicitar permissão a cada uso. Se o módulo de chamadas estiver indisponível, o chat de texto continua funcionando.
 
 As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização das chamadas pelo canal de dados. O áudio e o vídeo trafegam entre os pares com mídia ativa. Participantes na mesma chamada podem conhecer os endereços de rede uns dos outros. O consumo de banda e processamento aumenta com o número de pessoas transmitindo. Quem entra em uma chamada em curso pode receber as transmissões ativas.
+
+## Compartilhar um vídeo com som
+
+1. No Chrome ou Edge para computador, abra o vídeo em outra guia. Na chamada, clique em **Tela** e escolha **Vídeo**. Para documentos, escolha **Texto**.
+2. Mantenha **Incluir áudio da tela** marcado e clique em **Escolher o que compartilhar**. Escolha a guia do vídeo e habilite o áudio dela no seletor do navegador. O áudio de uma janela ou da tela inteira depende do sistema e pode incluir notificações e vozes da chamada.
+3. Confira **Tela com áudio**. Se aparecer **Tela sem áudio**, pare e selecione novamente uma guia com o som permitido. O microfone permanece independente. O ouvinte pode precisar clicar em **Ativar áudio recebido**. Ao parar a tela, o app encerra também a faixa de áudio compartilhada.
+4. Abra **Detalhes** para ver os parâmetros de captura, a resolução enviada, os quadros por segundo, o codificador e limites de CPU ou rede que o navegador informar por participante. Clique em **Atualizar dados** para uma nova leitura. A velocidade configurada é um teto. Uma tela estática, a máquina, a rede e a quantidade de pessoas afetam a taxa efetiva.
+
+O app consulta a API Media Capabilities no início da primeira chamada da página. Se houver uma opção fluida e eficiente, ele prioriza esse codec para a tela e mantém as alternativas do WebRTC. O navegador e o driver decidem se usam hardware. A informação de eficiência energética não comprova uso da GPU. No Chrome, consulte também `chrome://gpu` e `chrome://webrtc-internals`. O primeiro mostra capacidades gerais e o segundo oferece estatísticas da conexão ativa.
+
+O envio de áudio da tela exige que o anfitrião e os participantes envolvidos estejam na versão 0.5.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
 
 ## Consumo e privacidade
 
 - Sem bibliotecas de interface em produção, telemetria, notificações em segundo plano, cadastro ou banco local de mensagens.
 - O app cria conexões de mídia só quando pelo menos uma das duas pessoas transmite. As capturas param ao desligar o recurso, sair da chamada ou encerrar a sessão.
-- Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados pelo navegador, a preferência para câmera é 320 × 180 a 12 fps. A tela é limitada a 1024 × 640 e 6 fps. Nos demais dispositivos, a preferência da câmera é 640 × 360 a 18 fps e o limite de tela é 1440 × 900 e 12 fps. O navegador e o dispositivo determinam as resoluções efetivas.
+- Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados pelo navegador, a preferência para câmera é 320 × 180 a 12 fps. O modo Vídeo pede até 960 × 540 a 24 fps e o modo Texto até 1024 × 640 a 6 fps. Nos demais dispositivos, a preferência da câmera é 640 × 360 a 18 fps. Vídeo pede até 1280 × 720 a 30 fps e Texto até 1440 × 900 a 12 fps. Se já houver quatro ou mais pessoas na chamada ao iniciar o compartilhamento, Vídeo usa o perfil menor.
+- As estatísticas são consultadas sob demanda, sem coleta periódica nem envio a terceiros. O modo Vídeo prioriza movimento e pode reduzir a resolução sob carga. O modo Texto prioriza nitidez.
 - O teste de repouso mede a página por cinco segundos após a instalação do cache. Registra memória usada pelo JavaScript, tempo de tarefas do renderizador, requisições e gravações em Storage.setItem e IndexedDB.add/put. Não mede RAM total, CPU do sistema ou gravações físicas do navegador.
 
 ## Desenvolvimento e publicação
