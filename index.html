@@ -1043,6 +1043,7 @@
         </div>
         <p id="callsUnavailable" role="status" hidden>Chamadas indisponíveis. O chat continua funcionando. Reabra o app com internet para tentar novamente.</p>
         <section id="call" hidden aria-label="Chamada de voz e vídeo">
+          <button id="listen" class="primary" hidden>Ativar áudio recebido</button>
           <div id="gallery"></div>
           <div id="controls">
             <button id="mic" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Microfone</span></button>
@@ -1053,9 +1054,9 @@
           <p id="callStatus" role="status"></p>
           <div id="sharing" hidden>
             <span id="shareState" role="status"></span>
+            <button id="changeSource" class="quiet" aria-haspopup="dialog">Trocar fonte</button>
             <button id="shareStats" class="quiet" aria-haspopup="dialog">Detalhes</button>
           </div>
-          <button id="listen" class="primary" hidden>Ativar áudio recebido</button>
         </section>
         <div class="log">
           <div id="empty">
@@ -1220,7 +1221,7 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> Conexão direta via WebRTC</span
-      ><span>SkyLight P2P · v0.5.0</span>
+      ><span>SkyLight P2P · v0.6.0</span>
     </footer>
     <dialog id="installHelp" aria-labelledby="installTitle">
       <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
@@ -1259,8 +1260,9 @@
       <h3>Voz, vídeo e tela</h3>
       <p>Na conversa, toque no telefone para entrar com o microfone e a câmera desligados. Até seis pessoas
         podem participar da chamada. Quem entrar poderá ouvir e ver o que você ativar. Em Tela, escolha
-        Vídeo para movimento ou Texto para economizar recursos. Para transmitir som, compartilhe a guia do
-        vídeo e permita o áudio também no navegador. Toque na imagem para ampliar. Sair da chamada mantém o chat aberto.</p>
+        Vídeo para 720p a 60 fps, Econômico para reduzir o uso de CPU ou Texto para documentos. Para transmitir som,
+        compartilhe a guia do vídeo e permita o áudio também no navegador. Use Trocar fonte para corrigir uma
+        seleção sem áudio. Toque na imagem para ampliar e controlar o som. Sair da chamada mantém o chat aberto.</p>
       <h3>Privacidade e conexão</h3>
       <p>
         O anfitrião deve ficar online. Ele recebe e distribui as mensagens e os apelidos pelo WebRTC. Novos
@@ -1280,14 +1282,23 @@
       <fieldset>
         <legend>O que você vai mostrar?</legend>
         <label><input id="videoMode" type="radio" name="shareMode" checked />
-          <span>Vídeo <small id="motionHint"></small></span></label>
+          <span>Vídeo <small>Meta de 720p a 60 fps</small></span></label>
+        <label><input id="compactMode" type="radio" name="shareMode" />
+          <span>Econômico <small>540p a 24 fps para reduzir o uso de CPU</small></span></label>
         <label><input id="textMode" type="radio" name="shareMode" />
           <span>Texto <small>Mais detalhes e menor consumo</small></span></label>
       </fieldset>
       <label><input type="checkbox" id="includeAudio" checked /> Incluir áudio da tela</label>
-      <p>Para transmitir som, selecione a guia do vídeo e marque a opção de áudio no navegador.
+      <p>Selecione a guia do vídeo e marque <strong>Compartilhar áudio da guia</strong> no navegador.
         O áudio do sistema pode incluir notificações e vozes da chamada.</p>
       <button id="startScreen" class="primary wide">Escolher o que compartilhar</button>
+    </dialog>
+    <dialog id="soundHelp" aria-labelledby="soundTitle">
+      <h2 id="soundTitle">A tela está sem áudio</h2>
+      <p>O navegador compartilhou só a imagem. No Chrome ou Edge para computador, escolha a guia do vídeo
+        e ative o áudio dela no seletor. Algumas janelas e sistemas não oferecem som.</p>
+      <button id="chooseAgain" class="primary wide">Escolher outra fonte</button>
+      <button class="secondary wide close">Continuar sem áudio</button>
     </dialog>
     <dialog id="statsDialog" aria-labelledby="statsTitle">
       <div class="row">
@@ -1303,6 +1314,7 @@
     <dialog id="focusDialog" aria-labelledby="focusTitle">
       <div class="row"><h2 id="focusTitle"></h2><button class="iconOnly close" aria-label="Fechar ampliação"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button></div>
       <video id="focusVideo" autoplay muted playsinline></video>
+      <button id="focusSound" class="secondary wide" hidden>Ativar som da tela</button>
     </dialog>
     <dialog id="roster" aria-labelledby="rosterTitle">
       <div class="row">

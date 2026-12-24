@@ -1,7 +1,7 @@
 {
   "name": "skylight-p2p-qa",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "scripts": {
     "test": "playwright test",
     "package": "node qa/netlify.mjs package",

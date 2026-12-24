@@ -400,17 +400,22 @@ test('chamada em grupo, compartilhamento, correção da senha e remoção', asyn
       }
       await expect.poll(() => g.locator('#gallery video:visible').evaluateAll(v => v.filter(x => x.videoWidth > 0).length),
         {timeout:18000}).toBe(2);
-      await expect(h.locator('#shareState')).toHaveText('Tela com áudio', {timeout:4000});
+      await expect(h.locator('#shareState')).toHaveText('Tela com áudio', {timeout:10000});
       await expect(h.locator('#mic')).toHaveAttribute('aria-pressed','false');
       await expect(h.locator('audio')).toHaveCount(0);
       expect(await h.evaluate(() => localCall.tracks.screen.contentHint)).toBe('motion');
+      for (const settings of await h.evaluate(() => [...links.values()].map(l => {
+        const p = l.senders.screen.getParameters();
+        return [p.degradationPreference,p.encodings[0].maxFramerate];
+      }))) expect(settings).toEqual(['maintain-resolution',60]);
       for (const p of [g,b]) {
         await expect.poll(() => p.evaluate(async () => {
           const link = links.get('host');
           if (!link?.audio.screenAudio || link.audio.mic) return false;
           const receiver = link.pc.getReceivers().find(r => r.track === link.tracks.screenAudio);
           const stats = [...(await receiver.getStats()).values()];
-          return stats.some(s => s.type === 'inbound-rtp' && s.kind === 'audio' && s.bytesReceived > 0)
+          return stats.some(s => s.type === 'inbound-rtp' && s.kind === 'audio' && s.totalAudioEnergy > 0)
+            && link.audio.screenAudio.currentTime > 0 && !link.tracks.screenAudio.muted
             && !link.audio.screenAudio.paused && !link.audio.screenAudio.muted;
         }),{timeout:12000}).toBe(true);
       }
@@ -424,6 +429,15 @@ test('chamada em grupo, compartilhamento, correção da senha e remoção', asyn
       await expect(g.locator('audio')).toHaveCount(2);
       await g.locator('.presenting').click();
       await expect(g.locator('#focusDialog')).toBeVisible();
+      await g.locator('#focusSound').click();
+      expect(await g.evaluate(() => [links.get('host').audio.screenAudio.muted,links.get('host').audio.mic.muted]))
+        .toEqual([true,false]);
+      await g.locator('#focusSound').click();
+      await expect(g.locator('#focusSound')).toHaveText('Silenciar tela');
+      await g.evaluate(() => links.get('host').audio.screenAudio.pause());
+      await expect(g.locator('#focusSound')).toHaveText('Ativar som da tela');
+      await g.locator('#focusSound').click();
+      await expect.poll(() => g.evaluate(() => links.get('host').audio.screenAudio.paused)).toBe(false);
       await h.evaluate(() => {
         window.testAudio = localCall.tracks.screenAudio;
         const t = localCall.tracks.screen;

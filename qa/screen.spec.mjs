@@ -80,20 +80,94 @@ test('tela sem som, modo Texto e cancelamento da captura em dispositivo econômi
   await expect(page.locator('#shareState')).toHaveText('Tela sem áudio');
   await expect(page.locator('#callStatus')).toContainText('só a imagem');
   expect(await page.evaluate(() => window.lastOptions)).toMatchObject({
-    audio:true,video:{width:{max:960},height:{max:540},frameRate:{ideal:24,max:24}},
+    audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},
+    systemAudio:'include',windowAudio:'window',
+    video:{displaySurface:'browser',width:{ideal:1280,max:1280},height:{ideal:720,max:720},frameRate:{ideal:60,max:60}},
   });
+  await expect(page.locator('#soundHelp')).toBeVisible();
+  await page.locator('#soundHelp .close').click();
   await page.locator('#screen').click();
   await page.locator('#screen').click();
   await page.locator('#textMode').check();
   await page.locator('#includeAudio').uncheck();
   await page.locator('#startScreen').click();
   await expect(page.locator('#shareState')).toHaveText('Tela sem áudio');
+  await expect(page.locator('#soundHelp')).not.toBeVisible();
   expect(await page.evaluate(() => window.lastOptions)).toMatchObject({
     audio:false,systemAudio:'exclude',video:{frameRate:{max:6}},
   });
   expect(await page.evaluate(() => localCall.tracks.screen.contentHint)).toBe('detail');
+  await page.locator('#changeSource').click();
+  await page.locator('#compactMode').check();
+  await page.locator('#startScreen').click();
+  expect(await page.evaluate(() => window.lastOptions.video)).toMatchObject({
+    width:{max:960},height:{max:540},frameRate:{max:24},
+  });
   await page.locator('#screen').click();
   await expect(page.locator('#sharing')).toBeHidden();
+  await page.locator('#hangup').click();
+});
+
+test('trocar uma janela sem áudio por uma guia mantém a chamada e encerra a fonte antiga', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    nick='Lua'; room='Grupo'; showMode('host');
+    const devices = navigator.mediaDevices;
+    const select = devices.getDisplayMedia.bind(devices);
+    let attempt = 0;
+    devices.getDisplayMedia = async options => {
+      if (++attempt === 1) {
+        const stream = document.createElement('canvas').captureStream();
+        window.oldScreen = stream.getVideoTracks()[0];
+        return stream;
+      }
+      if (attempt === 2) throw new DOMException('Cancelado', 'NotAllowedError');
+      return select(options);
+    };
+  });
+  await page.locator('#joinCall').click();
+  await page.locator('#screen').click();
+  await page.locator('#startScreen').click();
+  await page.locator('#chooseAgain').click();
+  await expect(page.locator('#callStatus')).toContainText('cancelado');
+  expect(await page.evaluate(() => localCall.tracks.screen === oldScreen && oldScreen.readyState === 'live')).toBe(true);
+  await page.locator('#changeSource').click();
+  await page.locator('#startScreen').click();
+  await expect(page.locator('#shareState')).toHaveText('Áudio selecionado');
+  expect(await page.evaluate(() => [oldScreen.readyState,localCall.tracks.screenAudio.readyState,localFlags().mic]))
+    .toEqual(['ended','live',false]);
+  await page.locator('#hangup').click();
+});
+
+test('uma faixa silenciosa não é anunciada como som e a detecção termina ao aparecer sinal', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => { nick='Lua'; room='Grupo'; showMode('host'); });
+  await page.locator('#joinCall').click();
+  await page.locator('#screen').click();
+  await page.locator('#startScreen').click();
+  await expect(page.locator('#shareState')).toHaveText('Áudio selecionado');
+  await page.clock.install();
+  await page.evaluate(() => {
+    window.energy = 0;
+    window.samples = 0;
+    const sender = {
+      track:localCall.tracks.screenAudio,
+      getStats:async () => {
+        window.samples++;
+        return new Map([['out',{type:'outbound-rtp',kind:'audio',mediaSourceId:'source',bytesSent:3000}],
+          ['source',{totalAudioEnergy:window.energy}]]);
+      },
+    };
+    links.set('peer',{id:'peer',pc:{connectionState:'connected',close(){}},senders:{screenAudio:sender},audio:{}});
+    checkSound();
+  });
+  await page.clock.runFor(7500);
+  await expect(page.locator('#shareState')).toHaveText('Sem sinal de áudio');
+  await page.evaluate(() => {window.energy = 0.05;});
+  await page.clock.runFor(10000);
+  await expect(page.locator('#shareState')).toHaveText('Tela com áudio');
+  await page.clock.runFor(30000);
+  expect(await page.evaluate(() => window.samples)).toBe(5);
   await page.locator('#hangup').click();
 });
 
@@ -142,7 +216,7 @@ test('se o navegador encerrar só o áudio, a mesma tela continua ativa', async 
   await page.locator('#joinCall').click();
   await page.locator('#screen').click();
   await page.locator('#startScreen').click();
-  await expect(page.locator('#shareState')).toHaveText('Tela com áudio', {timeout:8000});
+  await expect(page.locator('#shareState')).toHaveText('Áudio selecionado', {timeout:8000});
   await page.evaluate(() => {
     window.sharedVideo = localCall.tracks.screen;
     const sound = localCall.tracks.screenAudio;

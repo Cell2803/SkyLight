@@ -6,8 +6,8 @@ const callLimit = 6;
 const sources = ['mic', 'camera', 'screen'];
 const withScreenAudio = [...sources, 'screenAudio'];
 const light = (navigator.hardwareConcurrency || 2) <= 4 || navigator.deviceMemory <= 4;
+const videoProfile = {width:1280, height:720, fps:60};
 const compactVideo = {width:960, height:540, fps:24};
-const videoProfile = light ? compactVideo : {width:1280, height:720, fps:30};
 const textProfile = light ? {width:1024, height:640, fps:6} : {width:1440, height:900, fps:12};
 const transmitting = flags => flags?.mic || flags?.camera || flags?.screen;
 const links = new Map();
@@ -18,8 +18,7 @@ const callers = () => roster.filter(m => m.call);
 const inRoom = () => mode === 'host' || (mode === 'guest' && hostPeer?.ready && !hostPeer.interrupted);
 const hasScreen = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 const hint = text => { $('callStatus').textContent = text; };
-// Each additional recipient costs a separate encode. Reduce pixels first for larger calls.
-const motionProfile = () => callers().length >= 4 ? compactVideo : videoProfile;
+const screenProfile = () => $('videoMode').checked ? videoProfile : $('compactMode').checked ? compactVideo : textProfile;
 
 function readFlags(value) {
   if (!value || typeof value.key !== 'string' || !/^[a-zA-Z0-9_-]{12}$/.test(value.key)) return null;
@@ -54,12 +53,16 @@ function updateCallControls() {
   $('tabChat').classList.toggle('calling', !!localCall);
   const sharing = !!localCall?.tracks.screen;
   $('sharing').hidden = !sharing;
+  if (!sharing && $('soundHelp').open) $('soundHelp').close();
   if (!sharing && $('statsDialog').open) $('statsDialog').close();
   if (!localCall && $('screenOptions').open) $('screenOptions').close();
   if (!localCall) return;
   if (sharing) {
-    const sound = localCall.tracks.screenAudio ? 'com áudio' : 'sem áudio';
-    $('shareState').textContent = 'Tela ' + sound;
+    const sound = localCall.tracks.screenAudio;
+    $('shareState').textContent = !sound ? 'Tela sem áudio' : sound.muted ? 'Áudio suspenso'
+      : localCall.silent ? 'Sem sinal de áudio' : localCall.audible ? 'Tela com áudio' : 'Áudio selecionado';
+    $('shareState').classList.toggle('warning', !!(sound?.muted || localCall.silent || (!sound && localCall.wantSound)));
+    $('changeSource').disabled = localCall.pending.has('screen') || !inRoom();
   }
   const labels = {mic:'microfone', camera:'câmera', screen:'compartilhamento de tela'};
   for (const key of sources) {
@@ -97,6 +100,7 @@ function leaveCall(notify = true) {
   const old = localCall;
   localCall = null;
   clearTimeout(old.timer);
+  clearTimeout(old.soundCheck);
   for (const track of Object.values(old.tracks)) track.stop();
   for (const link of links.values()) dropLink(link);
   if (notify) announce();
@@ -109,10 +113,22 @@ $('hangup').onclick = () => leaveCall();
 function setSources(changes) {
   const session = localCall;
   if (changes.screen === null) changes.screenAudio = null;
+  if ('screenAudio' in changes) {
+    clearTimeout(session.soundCheck);
+    session.audible = session.silent = false;
+  }
   for (const [key, track] of Object.entries(changes)) {
     session.tracks[key]?.stop();
     if (track) {
       session.tracks[key] = track;
+      if (key === 'screenAudio') {
+        track.onmute = track.onunmute = () => {
+          if (session !== localCall || track !== session.tracks.screenAudio) return;
+          session.audible = session.silent = false;
+          updateCallControls();
+          if (!track.muted) checkSound();
+        };
+      }
       track.onended = () => {
         if (session !== localCall || track !== session.tracks[key]) return;
         setSources({[key]: null});
@@ -135,7 +151,6 @@ for (const key of sources) {
   $(key).onclick = () => {
     if (localCall?.tracks[key]) return setSources({[key]:null});
     if (key === 'screen') {
-      $('motionHint').textContent = 'Prioriza movimento, até ' + motionProfile().fps + ' quadros/s';
       return $('screenOptions').showModal();
     }
     captureSource(key);
@@ -143,24 +158,35 @@ for (const key of sources) {
 }
 $('startScreen').onclick = () => {
   $('screenOptions').close();
-  captureSource('screen');
+  captureSource('screen', true);
+};
+$('changeSource').onclick = () => $('screenOptions').showModal();
+$('chooseAgain').onclick = () => {
+  $('soundHelp').close();
+  captureSource('screen', true);
 };
 
-async function captureSource(key) {
+// Keep playback on the source device. Voice processing can suppress the very audio being shared.
+const displayAudio = {echoCancellation:false, autoGainControl:false, noiseSuppression:false,
+  voiceIsolation:false, suppressLocalAudioPlayback:false};
+async function captureSource(key, replace = false) {
   const session = localCall;
-  if (!session?.accepted || !inRoom() || session.pending.has(key) || session.tracks[key]) return;
+  if (!session?.accepted || !inRoom() || session.pending.has(key) || (!replace && session.tracks[key])) return;
+  const previous = session.tracks[key];
   session.pending.add(key);
   updateCallControls();
   const audio = key === 'screen' && $('includeAudio').checked;
-  const motion = $('videoMode').checked;
+  const profile = screenProfile();
   let capture;
   try {
     const devices = navigator.mediaDevices;
     if (key === 'screen') {
-      const {width, height, fps} = motion ? motionProfile() : textProfile;
+      const {width, height, fps} = profile;
       capture = await devices.getDisplayMedia({
-        video: {width:{max:width}, height:{max:height}, frameRate:{ideal:fps, max:fps}},
-        audio, systemAudio: audio ? 'include' : 'exclude', selfBrowserSurface:'exclude',
+        video: {width:{ideal:width,max:width}, height:{ideal:height,max:height}, frameRate:{ideal:fps,max:fps},
+          ...(audio ? {displaySurface:'browser'} : {})},
+        audio: audio ? displayAudio : false, systemAudio: audio ? 'include' : 'exclude',
+        windowAudio: audio ? 'window' : 'exclude', selfBrowserSurface:'exclude',
       });
     } else {
       capture = await devices.getUserMedia(key === 'mic'
@@ -169,18 +195,22 @@ async function captureSource(key) {
             frameRate: {ideal: light ? 12 : 18}}});
     }
     const track = key === 'mic' ? capture.getAudioTracks()[0] : capture.getVideoTracks()[0];
-    if (session !== localCall || !inRoom() || !track || track.readyState !== 'live') {
+    if (session !== localCall || session.tracks[key] !== previous || !inRoom() || !track || track.readyState !== 'live') {
       capture.getTracks().forEach(t => t.stop());
       return;
     }
     const sound = audio ? capture.getAudioTracks().find(t => t.readyState === 'live') : null;
     for (const t of capture.getTracks()) if (t !== track && t !== sound) t.stop();
     if (key === 'screen') {
-      track.contentHint = motion ? 'motion' : 'detail';
-      session.motion = motion;
+      session.profile = profile;
+      session.wantSound = audio;
+      session.motion = profile !== textProfile;
+      track.contentHint = session.motion ? 'motion' : 'detail';
       setSources({screen:track, screenAudio:sound || null});
-      if (audio && !sound && session.tracks.screen)
+      if (audio && !sound && session.tracks.screen) {
         hint('O navegador enviou só a imagem. Para ter som, compartilhe uma guia e permita o áudio dela.');
+        $('soundHelp').showModal();
+      }
     } else setSources({[key]:track});
   } catch (error) {
     capture?.getTracks().forEach(t => t.stop());
@@ -292,7 +322,7 @@ async function checkScreenCodecs() {
     const {width,height,fps} = videoProfile;
     try {
       const result = await navigator.mediaCapabilities.encodingInfo({
-        type:'webrtc', video:{contentType:mimeType, width, height, framerate:fps, bitrate:1800000},
+        type:'webrtc', video:{contentType:mimeType, width, height, framerate:fps, bitrate:5000000},
       });
       if (result.supported && result.smooth && result.powerEfficient) {
         screenCodecs = [...codecs].sort((a,b) => Number(b.mimeType === mimeType) - Number(a.mimeType === mimeType));
@@ -307,7 +337,16 @@ async function tuneScreen(link) {
   if (!sender?.track || link.pc.connectionState !== 'connected') return;
   try {
     const params = sender.getParameters();
-    params.degradationPreference = localCall.motion ? 'maintain-framerate' : 'balanced';
+    const hd = localCall.profile === videoProfile;
+    // In motion mode a low initial bandwidth estimate can otherwise lock tab capture at 180p.
+    params.degradationPreference = hd ? 'maintain-resolution' : localCall.motion ? 'maintain-framerate' : 'balanced';
+    // An explicit sender target also covers a track switched in after text sharing.
+    for (const encoding of params.encodings) {
+      encoding.maxFramerate = localCall.profile.fps;
+      if (hd) encoding.maxBitrate = 6000000;
+      else delete encoding.maxBitrate;
+      encoding.scaleResolutionDownBy = 1;
+    }
     await sender.setParameters(params);
   } catch { /* Optional hint. The capture constraints still apply. */ }
 }
@@ -318,6 +357,8 @@ function replaceSource(link, key) {
   const track = localCall.tracks[key] || null;
   sender.replaceTrack(track).then(() => {
     if (key === 'screen' && track) tuneScreen(link);
+    // A call may already be connected before the screen audio sender owns its new track.
+    if (key === 'screenAudio' && track && sender.track === track) checkSound();
   }).catch(() => failLink(link));
 }
 
@@ -349,6 +390,7 @@ function createLink(member) {
     if (pc.connectionState === 'connected') {
       clearTimeout(link.timer);
       tuneScreen(link);
+      checkSound();
     }
     drawGallery();
   };
@@ -410,11 +452,14 @@ function clearPlayback(link) {
   link.audio = {};
 }
 function playRemote(el) {
+  const stream = el.srcObject;
   el.play().then(() => {
+    if (el.srcObject !== stream) return;
     el.blocked = false;
     updatePlayback();
-  }).catch(error => {
-    if (error.name === 'NotAllowedError' && el.srcObject) el.blocked = true;
+  }).catch(() => {
+    if (el.srcObject !== stream) return;
+    el.blocked = true;
     updatePlayback();
   });
 }
@@ -430,13 +475,32 @@ function attachAudio(link, key, track) {
   const el = current || new Audio();
   if (!current) document.body.append(el);
   link.audio[key] = el;
+  el.onpause = el.onplaying = () => {
+    if (!el.srcObject) return;
+    el.blocked = el.paused;
+    updatePlayback();
+  };
+  el.autoplay = true;
   el.srcObject = new MediaStream([track]);
   playRemote(el);
 }
 const blockedAudio = () => [...links.values()].flatMap(l => Object.values(l.audio)).filter(el => el.blocked);
+let focusedLink;
 function updatePlayback() {
   $('listen').hidden = blockedAudio().length === 0;
+  const el = focusedLink?.audio.screenAudio;
+  $('focusSound').hidden = !el;
+  if (el) $('focusSound').textContent = el.paused || el.blocked || el.muted ? 'Ativar som da tela' : 'Silenciar tela';
 }
+$('focusSound').onclick = () => {
+  const el = focusedLink?.audio.screenAudio;
+  if (!el) return;
+  if (el.paused || el.blocked || el.muted) {
+    el.muted = false;
+    playRemote(el);
+  } else el.muted = true;
+  updatePlayback();
+};
 $('listen').onclick = () => {
   for (const el of blockedAudio()) playRemote(el);
 };
@@ -458,6 +522,8 @@ function tile(id, label, track, screen, self, mic) {
     button.onclick = () => {
       if (!video.srcObject) return;
       $('focusTitle').textContent = caption.textContent;
+      focusedLink = screen && !self ? links.get(id.split(':')[0]) : null;
+      updatePlayback();
       $('focusVideo').srcObject = video.srcObject;
       $('focusDialog').showModal();
     };
@@ -496,7 +562,7 @@ function drawGallery() {
     tile(m.id, name + state, flags.camera && !link?.failed ? tracks.camera : undefined, false, self, mic);
     if (flags.screen && !link?.failed) {
       used.add(m.id + ':screen');
-      tile(m.id + ':screen', (flags.screenAudio ? 'Tela com som · ' : 'Tela · ') + name, tracks.screen, true, self, false);
+      tile(m.id + ':screen', 'Tela · ' + name, tracks.screen, true, self, false);
     }
   }
   for (const [id, item] of tiles) {
@@ -508,9 +574,49 @@ function drawGallery() {
   }
   updatePlayback();
 }
-$('focusDialog').onclose = () => { $('focusVideo').srcObject = null; };
+$('focusDialog').onclose = () => {
+  focusedLink = null;
+  $('focusVideo').srcObject = null;
+};
 
-// Read only on demand. No stats polling, network calls or persistent telemetry.
+// RTP bytes can represent silence. Check only during startup and on a manual refresh.
+function checkSound() {
+  const session = localCall;
+  const track = session?.tracks.screenAudio;
+  if (!track || track.muted) return;
+  const link = [...links.values()].find(l => l.pc.connectionState === 'connected' && l.senders.screenAudio?.track === track);
+  if (!link) return;
+  clearTimeout(session.soundCheck);
+  const sender = link.senders.screenAudio;
+  const probe = session.probe = {};
+  const valid = () => session === localCall && probe === session.probe && track === session.tracks.screenAudio && !track.muted &&
+    links.get(link.id) === link && link.pc.connectionState === 'connected';
+  async function sample(attempt) {
+    if (!valid()) return;
+    try {
+      const report = await sender.getStats();
+      if (!valid()) return;
+      const out = [...report.values()].find(s => s.type === 'outbound-rtp' && s.kind === 'audio');
+      const energy = report.get(out?.mediaSourceId)?.totalAudioEnergy;
+      if (energy > 0 && out.bytesSent > 0) {
+        session.audible = true;
+        session.silent = false;
+      } else if (attempt < 3) {
+        session.soundCheck = setTimeout(() => sample(attempt + 1), 2000);
+        return;
+      } else if (energy === 0) {
+        session.silent = true;
+        session.audible = false;
+        // A paused video can start later. Stop sampling as soon as audio has been observed.
+        session.soundCheck = setTimeout(() => sample(attempt), 10000);
+      }
+      updateCallControls();
+    } catch { /* This browser may not expose audio source stats. */ }
+  }
+  session.soundCheck = setTimeout(() => sample(0), 900);
+}
+
+// Detailed video stats are read on demand only.
 async function screenReport(link) {
   const name = roster.find(m => m.id === link.id)?.name || 'Participante';
   const sender = link.senders.screen;
@@ -532,6 +638,13 @@ async function screenReport(link) {
       details.push(out.powerEfficientEncoder ? 'alta eficiência energética' : 'eficiência energética padrão');
     if (localCall?.tracks.screenAudio && !link.senders.screenAudio)
       details.push('sem som da tela para esta pessoa, atualize o app');
+    else if (link.senders.screenAudio?.track) {
+      const audio = await link.senders.screenAudio.getStats();
+      const sent = [...audio.values()].find(s => s.type === 'outbound-rtp' && s.kind === 'audio');
+      const energy = audio.get(sent?.mediaSourceId)?.totalAudioEnergy;
+      details.push(!sent?.bytesSent ? 'áudio aguardando envio' : energy === 0 ? 'fonte em silêncio'
+        : energy > 0 ? 'sinal de áudio enviado' : 'áudio enviado, nível indisponível');
+    }
     return details.filter(Boolean).join(' · ');
   } catch {
     return name + ' · estatísticas indisponíveis';
@@ -541,10 +654,11 @@ async function showScreenStats() {
   const track = localCall?.tracks.screen;
   if (!track) return;
   const {width,height,frameRate} = track.getSettings();
-  $('captureStats').textContent = ['Captura', localCall.motion ? 'Vídeo' : 'Texto',
+  checkSound();
+  $('captureStats').textContent = ['Captura', localCall.profile === videoProfile ? 'Vídeo' : localCall.motion ? 'Econômico' : 'Texto',
     width && height && width + ' × ' + height,
     frameRate && Math.round(frameRate) + ' fps configurados',
-    localCall.tracks.screenAudio ? 'com áudio' : 'sem áudio'].filter(Boolean).join(' · ');
+    $('shareState').textContent].filter(Boolean).join(' · ');
   $('outboundStats').textContent = 'Consultando o navegador…';
   const reports = await Promise.all([...links.values()].map(screenReport));
   if (track !== localCall?.tracks.screen || !$('statsDialog').open) return;

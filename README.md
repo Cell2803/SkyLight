@@ -1,4 +1,4 @@
-# SkyLight P2P 0.5.0
+# SkyLight P2P 0.6.0
 
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 
@@ -33,19 +33,22 @@ As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização da
 
 1. No Chrome ou Edge para computador, abra o vídeo em outra guia. Na chamada, clique em **Tela** e escolha **Vídeo**. Para documentos, escolha **Texto**.
 2. Mantenha **Incluir áudio da tela** marcado e clique em **Escolher o que compartilhar**. Escolha a guia do vídeo e habilite o áudio dela no seletor do navegador. O áudio de uma janela ou da tela inteira depende do sistema e pode incluir notificações e vozes da chamada.
-3. Confira **Tela com áudio**. Se aparecer **Tela sem áudio**, pare e selecione novamente uma guia com o som permitido. O microfone permanece independente. O ouvinte pode precisar clicar em **Ativar áudio recebido**. Ao parar a tela, o app encerra também a faixa de áudio compartilhada.
-4. Abra **Detalhes** para ver os parâmetros de captura, a resolução enviada, os quadros por segundo, o codificador e limites de CPU ou rede que o navegador informar por participante. Clique em **Atualizar dados** para uma nova leitura. A velocidade configurada é um teto. Uma tela estática, a máquina, a rede e a quantidade de pessoas afetam a taxa efetiva.
+3. Se o navegador entregar só imagem, escolha **Escolher outra fonte** para tentar novamente ou **Continuar sem áudio**. Você pode usar **Trocar fonte** a qualquer momento. Até confirmar uma nova escolha, a tela anterior continua visível. Para interromper o envio imediatamente, clique em **Tela**.
+4. Reproduza o vídeo com som. **Áudio selecionado** indica uma faixa disponível. Com um ouvinte conectado, **Tela com áudio** indica que o navegador registrou sinal de áudio na origem e envio de dados. Alguns navegadores não informam o nível. Se aparecer **Sem sinal de áudio**, confira o volume e o som da guia, depois use **Trocar fonte** se necessário.
+5. O ouvinte pode clicar em **Ativar áudio recebido** se o navegador bloquear a reprodução. Ao ampliar a tela recebida, use **Silenciar tela** ou **Ativar som da tela**. O microfone permanece independente. Ao parar a tela, o app encerra também a faixa de áudio compartilhada.
+6. Abra **Detalhes** para ver os parâmetros de captura, a resolução enviada, os quadros por segundo, o codificador e limites de CPU ou rede por participante. Clique em **Atualizar dados** para uma nova leitura. A tela precisa ter movimento para medir a taxa efetiva. Para testar 60 fps, use um vídeo a 60 fps em uma guia de pelo menos 1280 × 720.
 
 O app consulta a API Media Capabilities no início da primeira chamada da página. Se houver uma opção fluida e eficiente, ele prioriza esse codec para a tela e mantém as alternativas do WebRTC. O navegador e o driver decidem se usam hardware. A informação de eficiência energética não comprova uso da GPU. No Chrome, consulte também `chrome://gpu` e `chrome://webrtc-internals`. O primeiro mostra capacidades gerais e o segundo oferece estatísticas da conexão ativa.
 
-O envio de áudio da tela exige que o anfitrião e os participantes envolvidos estejam na versão 0.5.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
+Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.6.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
 
 ## Consumo e privacidade
 
 - Sem bibliotecas de interface em produção, telemetria, notificações em segundo plano, cadastro ou banco local de mensagens.
 - O app cria conexões de mídia só quando pelo menos uma das duas pessoas transmite. As capturas param ao desligar o recurso, sair da chamada ou encerrar a sessão.
-- Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados pelo navegador, a preferência para câmera é 320 × 180 a 12 fps. O modo Vídeo pede até 960 × 540 a 24 fps e o modo Texto até 1024 × 640 a 6 fps. Nos demais dispositivos, a preferência da câmera é 640 × 360 a 18 fps. Vídeo pede até 1280 × 720 a 30 fps e Texto até 1440 × 900 a 12 fps. Se já houver quatro ou mais pessoas na chamada ao iniciar o compartilhamento, Vídeo usa o perfil menor.
-- As estatísticas são consultadas sob demanda, sem coleta periódica nem envio a terceiros. O modo Vídeo prioriza movimento e pode reduzir a resolução sob carga. O modo Texto prioriza nitidez.
+- **Vídeo** solicita 1280 × 720 a 60 fps por padrão. O emissor tenta manter a resolução, com teto de 6 Mbit/s de vídeo por destinatário. O navegador ajusta a qualidade e a taxa efetiva conforme a origem, a rede e a capacidade de codificação. Aumentar a quantidade de participantes também aumenta o consumo. Se faltar fluidez, desligue a câmera ou use **Econômico** (960 × 540 a 24 fps).
+- Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados, a preferência da câmera é 320 × 180 a 12 fps e **Texto** usa até 1024 × 640 a 6 fps. Nos demais dispositivos, câmera até 640 × 360 a 18 fps e **Texto** até 1440 × 900 a 12 fps.
+- Os filtros de voz são desativados na captura da tela. Com ouvintes conectados, o app verifica localmente se a faixa da tela tem sinal. Se encontrar silêncio, repete a leitura a cada dez segundos até identificar som. As leituras param ao detectar sinal ou encerrar o compartilhamento. As estatísticas detalhadas são consultadas sob demanda. Não são gravadas nem enviadas a terceiros.
 - O teste de repouso mede a página por cinco segundos após a instalação do cache. Registra memória usada pelo JavaScript, tempo de tarefas do renderizador, requisições e gravações em Storage.setItem e IndexedDB.add/put. Não mede RAM total, CPU do sistema ou gravações físicas do navegador.
 
 ## Desenvolvimento e publicação
