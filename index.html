@@ -1230,6 +1230,8 @@
         busy = false;
       const LIMIT = 20,
         MAXH = 300,
+        RECENT = 30,
+        HELLO_RETRIES = [1500, 3000, 6000],
         MAXCODE = 90000,
         MAXWIRE = 100000;
       let pollErrors = 0;
@@ -1338,21 +1340,41 @@
           closed: false,
           rate: [],
           connectionTimer: null,
+          helloTimer: null,
+          recoveryTimer: null,
+          interrupted: false,
         };
-        pc.onconnectionstatechange = () => {
-          if (p.closed) return;
-          if (['failed', 'closed'].includes(pc.connectionState)) {
-            closePeer(p);
-            status('Conexão encerrada ou indisponível. Gere um novo convite se necessário.');
-          } else if (pc.connectionState === 'disconnected')
-            status('Conexão interrompida; aguardando recuperação.');
-        };
+        pc.onconnectionstatechange = () => updateConnection(p);
         return p;
+      }
+      function updateConnection(p) {
+        if (p.closed) return;
+        const state = p.pc.connectionState;
+        if (state === 'failed' || state === 'closed') {
+          closePeer(p);
+          status(mode === 'guest' ? 'Conexão encerrada. Peça um novo convite.' : 'Conexão encerrada. Gere outro convite se necessário.');
+        } else if (state === 'disconnected' && !p.interrupted) {
+          p.interrupted = true;
+          status('Conexão interrompida. Tentando reconectar…');
+          p.recoveryTimer = setTimeout(() => {
+            if (p.closed || !p.interrupted) return;
+            closePeer(p);
+            status(mode === 'guest' ? 'Não foi possível reconectar. Peça um novo convite.' : 'Conexão perdida. Gere um novo convite.');
+          }, 20000);
+          refresh();
+        } else if (state === 'connected' && p.interrupted) {
+          p.interrupted = false;
+          clearTimeout(p.recoveryTimer);
+          status(p.ready ? 'Conexão restabelecida.' : 'Aguardando confirmação da entrada.', true);
+          refresh();
+        }
       }
       function closePeer(p) {
         if (!p || p.closed) return;
         p.closed = true;
         clearTimeout(p.connectionTimer);
+        clearTimeout(p.helloTimer);
+        clearTimeout(p.recoveryTimer);
         try {
           p.dc?.close();
           p.pc.close();
@@ -1364,6 +1386,7 @@
         }
         if (hostPeer === p) {
           hostPeer = null;
+          $('incoming').value = '';
           roster = [];
           renderRoster();
           if (mode === 'guest') showTab('room');
@@ -1473,12 +1496,14 @@
       function refresh() {
         const host = mode === 'host',
           guest = mode === 'guest',
-          active = host || !!hostPeer?.ready;
+          active = host || (!!hostPeer?.ready && !hostPeer.interrupted);
         const n = [...peers.values()].filter((p) => p.ready && p.dc?.readyState === 'open').length;
         $('presence').textContent = host
           ? (n === 1 ? '1 convidado conectado' : n + ' convidados conectados') + ' · anfitrião'
           : guest
-            ? active
+            ? hostPeer?.interrupted
+              ? 'Reconectando ao anfitrião…'
+              : active
               ? 'Conectado ao anfitrião'
               : 'Aguardando anfitrião'
             : 'Fora de uma sala';
@@ -1490,13 +1515,12 @@
         $('cancelInvite').hidden = !host || !pending || !pairingToken;
         $('inviteBox').hidden = !host || !pairingToken;
         $('hostControls').hidden = !host;
-        $('guestControls').hidden = !guest || active;
+        $('guestControls').hidden = !guest || !!hostPeer;
         $('tabs').hidden = $('pair').hidden = $('stop').hidden = $('summary').hidden = !mode;
         $('choices').hidden = $('identity').hidden = !!mode;
         $('credentials').hidden = guest;
         $('sideTitle').textContent = mode ? room : 'Comunidade privada';
         $('instructions').hidden = !!mode;
-        $('stop').disabled = busy;
         $('stop').lastChild.textContent = guest ? ' Sair da sala' : ' Encerrar sessão';
         $('gen').hidden = host || !$('dismiss').hidden;
         $('copyPass').disabled = !$('password').value;
@@ -1580,9 +1604,27 @@
       }
       function bind(p, dc) {
         p.dc = dc;
+        const earlyMessages = [];
+        let lastAttempt = -1;
+        // Repetimos apenas o sinal de entrada enquanto não houver confirmação.
+        function introduce(attempt = 0) {
+          if (p.closed || p.ready || dc.readyState !== 'open') return;
+          const hello = { type: 'hello', nick };
+          if (attempt) hello.attempt = attempt;
+          sendWire(p, hello);
+          if (attempt < HELLO_RETRIES.length && !p.closed && !p.ready) {
+            p.helloTimer = setTimeout(() => introduce(attempt + 1), HELLO_RETRIES[attempt]);
+          }
+        }
         // A apresentação pode chegar antes do evento de abertura no anfitrião.
         function welcome() {
-          if (p.closed || p.ready || !p.name || dc.readyState !== 'open') return;
+          if (p.closed || !p.name || dc.readyState !== 'open') return;
+          if (p.ready) {
+            // Uma confirmação repetida não cria outro participante nem reproduz o histórico.
+            sendWire(p, { type: 'welcome', room });
+            sendWire(p, { type: 'members', members: roster });
+            return;
+          }
           if (!sendWire(p, { type: 'welcome', room })) {
             closePeer(p);
             status('Não foi possível confirmar a entrada. Gere outro convite.');
@@ -1591,7 +1633,7 @@
           p.ready = true;
           clearTimeout(p.connectionTimer);
           syncRoster();
-          for (const m of history.slice(-30)) sendWire(p, { type: 'message', message: m });
+          for (const m of history.slice(-RECENT)) sendWire(p, { type: 'message', message: m });
           status('Conexão direta estabelecida.', true);
           refresh();
         }
@@ -1599,11 +1641,7 @@
           if (p.closed || dc.readyState !== 'open') return;
           dc.onopen = null;
           if (mode === 'guest') {
-            if (!sendWire(p, { type: 'hello', nick })) {
-              closePeer(p);
-              status('Não foi possível entrar na sala. Peça um novo convite.');
-              return;
-            }
+            introduce();
             status('Canal de dados aberto; aguardando confirmação.');
           } else if (p.name) welcome();
           else status('Convidado conectando…');
@@ -1611,7 +1649,7 @@
         dc.onclose = () => {
           if (p.closed) return;
           closePeer(p);
-          if (mode) status('Um participante se desconectou.');
+          if (mode) status(mode === 'guest' ? 'O anfitrião se desconectou. Peça um novo convite.' : 'Um participante se desconectou.');
         };
         dc.onerror = () => {
           if (!p.closed) status('Erro no canal de dados.');
@@ -1621,13 +1659,18 @@
           try {
             const x = JSON.parse(e.data);
             if (mode === 'host') {
+              const attempt = x.attempt ?? 0;
               if (
                 x.type === 'hello' &&
-                !p.ready &&
+                Number.isInteger(attempt) &&
+                attempt > lastAttempt &&
+                attempt <= HELLO_RETRIES.length &&
                 typeof x.nick === 'string' &&
                 x.nick.trim() &&
+                (!p.name || x.nick.trim() === p.name) &&
                 x.nick.length <= 40
               ) {
+                lastAttempt = attempt;
                 p.name ??= x.nick.trim();
                 welcome();
               } else if (
@@ -1649,12 +1692,23 @@
                   });
               }
             } else if (mode === 'guest') {
-              if (x.type === 'welcome' && x.room === room) {
+              if (!p.ready && x.type === 'welcome' && x.room === room) {
                 p.ready = true;
                 clearTimeout(p.connectionTimer);
+                clearTimeout(p.helloTimer);
+                // Uma nova entrada recebe uma cópia atual do histórico da sala.
+                history = [];
+                $('history').replaceChildren();
+                $('message').value = '';
                 status('Conexão direta estabelecida.', true);
                 refresh();
                 showTab('chat');
+                for (const message of earlyMessages) add(message);
+                earlyMessages.length = 0;
+              } else if (!p.ready && x.type === 'message') {
+                // O anfitrião pode ter enviado o histórico antes de uma confirmação repetida.
+                earlyMessages.push(x.message);
+                if (earlyMessages.length > RECENT) earlyMessages.shift();
               } else if (p.ready && x.type === 'members') receiveRoster(x.members);
               else if (p.ready && x.type === 'message') add(x.message);
               else if (p.ready && x.type === 'notice' && typeof x.text === 'string')
@@ -1708,6 +1762,7 @@
           },
           body: JSON.stringify({ p_action: action, p_token: token, p_payload: payload }),
           signal: AbortSignal.timeout(12000),
+          keepalive: action === 'close',
         }).catch(() => {
           throw Error('Não foi possível acessar o serviço de convites. Verifique a conexão e tente novamente.');
         });
@@ -1777,17 +1832,24 @@
         const params = new URLSearchParams(location.hash.slice(1));
         if (!params.has('convite')) return;
         window.history.replaceState(null, '', location.pathname + location.search);
-        if (mode || busy) {
-          toast('Encerre a sessão atual antes de abrir outro convite.');
-          return;
-        }
-        dismissInvite();
         const name = params.get('sala')?.trim(),
           words = normalize(params.get('convite'));
         if (!name || name.length > 80 || /[\r\n]/.test(name) || !validWords(words)) {
           status('Link inválido. Peça um novo convite.');
           return;
         }
+        if (mode === 'guest' && !hostPeer && !busy && name === room) {
+          $('incoming').value = words;
+          showTab('room');
+          status('Novo convite recebido. Confira as palavras e clique em Conectar.', true);
+          $('accept').focus();
+          return;
+        }
+        if (mode || busy) {
+          toast('Encerre a sessão atual antes de abrir outro convite.');
+          return;
+        }
+        dismissInvite();
         $('room').value = name;
         $('incoming').value = words;
         $('instructions').textContent =
@@ -1838,12 +1900,14 @@
           bind(p, p.pc.createDataChannel('skylight', { ordered: true }));
           await p.pc.setLocalDescription(await p.pc.createOffer());
           await iceDone(p.pc);
+          if (generation !== epoch || p.closed) return;
           const code = await seal({ kind: 'offer', room, id: p.id, sdp: p.pc.localDescription.toJSON() });
           if (generation !== epoch || p.closed) return;
           for (let i = 0; i < 5; i++) {
-            let words = pick() + '-' + pick(),
-              token = await tokenFor(words),
-              r = await exchange('create', token, code);
+            const words = pick() + '-' + pick(),
+              token = await tokenFor(words);
+            if (generation !== epoch || p.closed) return;
+            const r = await exchange('create', token, code);
             if (r.status === 'collision') continue;
             if (r.status !== 'created') throw Error('Pareamento ocupado. Tente novamente mais tarde.');
             if (generation !== epoch || p.closed) {
@@ -1874,7 +1938,6 @@
           let r;
           try {
             r = await exchange('poll', token);
-            pollErrors = 0;
           } catch (e) {
             if (generation !== epoch || pending !== p || p.closed) return;
             if (++pollErrors <= 3) {
@@ -1885,6 +1948,7 @@
             throw e;
           }
           if (generation !== epoch || pending !== p || p.closed) return;
+          pollErrors = 0;
           if (r.status === 'waiting') {
             pollTimer = setTimeout(() => pollAnswer(p, token, generation), 3000);
             return;
@@ -1914,8 +1978,10 @@
         if (!validWords(words)) throw Error('Digite as duas palavras do convite.');
         if (hostPeer) throw Error('Já existe uma conexão. Encerre a sessão para tentar outra.');
         status('Conectando ao anfitrião…', true);
-        const token = await tokenFor(words),
-          r = await exchange('offer', token);
+        const token = await tokenFor(words);
+        if (generation !== epoch) return;
+        const r = await exchange('offer', token);
+        if (generation !== epoch) return;
         if (r.status !== 'ready')
           throw Error('Convite indisponível, expirado ou dados incorretos. Confira nome, senha e palavras.');
         const x = await openCode(r.payload);
@@ -1926,15 +1992,17 @@
         peers.set(p.id, p);
         try {
           p.pc.ondatachannel = (e) => {
-            if (e.channel.label === 'skylight' && !p.dc) bind(p, e.channel);
+            if (!p.closed && e.channel.label === 'skylight' && !p.dc) bind(p, e.channel);
             else e.channel.close();
           };
           await p.pc.setRemoteDescription(x.sdp);
           await p.pc.setLocalDescription(await p.pc.createAnswer());
           await iceDone(p.pc);
-          let code = await seal({ kind: 'answer', room, id: x.id, sdp: p.pc.localDescription.toJSON() });
+          if (generation !== epoch || p.closed) return;
+          const code = await seal({ kind: 'answer', room, id: x.id, sdp: p.pc.localDescription.toJSON() });
           if (generation !== epoch || p.closed) return;
           const result = await exchange('answer', token, code);
+          if (generation !== epoch || p.closed) return;
           if (result.status !== 'sent') throw Error('Convite já usado ou expirado.');
           connectionTimeout(p);
           if (!p.ready) status('Resposta enviada automaticamente. Aguardando conexão direta…');
@@ -1945,14 +2013,17 @@
       }
       async function run(fn) {
         if (busy) return;
+        const generation = epoch;
         lock(true);
         try {
           await fn();
         } catch (e) {
-          status(e.message || 'Falha na conexão.');
+          if (generation === epoch) status(e.message || 'Falha na conexão.');
         } finally {
-          lock(false);
-          refresh();
+          if (generation === epoch) {
+            lock(false);
+            refresh();
+          }
         }
       }
       function reset() {
@@ -2027,15 +2098,13 @@
           status('Convite cancelado. Gere outro quando quiser.', true);
         }
       };
-      $('stop').onclick = () => {
-        if (!busy) reset();
-      };
+      $('stop').onclick = reset;
       $('compose').onsubmit = (e) => {
         e.preventDefault();
         let body = $('message').value.trim();
         if (!body || body.length > 4000) return;
         if (mode === 'host') publish(nick, body);
-        else if (mode === 'guest' && hostPeer?.ready) {
+        else if (mode === 'guest' && hostPeer?.ready && !hostPeer.interrupted) {
           if (!sendWire(hostPeer, { type: 'send', body })) {
             status('Mensagem não enviada. Tente novamente.');
             return;
@@ -2044,12 +2113,7 @@
         $('message').value = '';
         $('message').focus();
       };
-      window.addEventListener('pagehide', () => {
-        for (const p of peers.values())
-          try {
-            p.pc.close();
-          } catch {}
-      });
+      window.addEventListener('pagehide', reset);
       refresh();
       window.addEventListener('hashchange', readInvite);
       readInvite();

@@ -230,3 +230,92 @@ test('link inválido não inicia sessão e pode ser descartado com segurança', 
   await expect(page.locator('#incoming')).toHaveValue('');
   await expect(page.locator('#host')).toBeVisible();
 });
+
+test('entrada volta a funcionar após perder a apresentação e a confirmação', async ({browser}) => {
+  const f = fixture();
+  const contexts = [];
+  const room = 'QA recuperação ' + randomUUID();
+  try {
+    // A interrupção afeta só os dois sinais escolhidos. O restante passa pelo WebRTC real.
+    for (const drop of ['welcome', 'hello']) {
+      const context = await browser.newContext();
+      contexts.push(context);
+      await context.route(endpoint, r => f.route(r));
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.evaluate(type => {
+        window.attempts = 0;
+        const send = sendWire;
+        sendWire = (peer, message) => {
+          if (message.type === type && ++window.attempts === 1) return true;
+          return send(peer, message);
+        };
+      }, drop);
+    }
+    const [h, g] = contexts.map(c => c.pages()[0]);
+    await configure(h, 'Lua', room);
+    const words = await invite(h, true);
+    await send(h, 'Antes de entrar');
+    await configure(g, 'Sol', room, await h.locator('#password').inputValue());
+    await join(g, words);
+    await expect(g.locator('#count')).toHaveText('2');
+    await expect(h.locator('#count')).toHaveText('2');
+    await expect(g.locator('#history .msg p')).toHaveText(['Antes de entrar']);
+    expect(await g.evaluate(() => window.attempts)).toBeGreaterThanOrEqual(3);
+    expect(await h.evaluate(() => window.attempts)).toBeGreaterThanOrEqual(2);
+    await send(g, 'Depois de entrar');
+    for (const p of [h, g]) {
+      await expect(p.locator('#history .msg p')).toHaveText(['Antes de entrar', 'Depois de entrar']);
+    }
+    await expect.poll(() => f.records.size).toBe(0);
+
+    // Após a perda definitiva do canal, é necessário um convite novo, sem repetir o histórico.
+    await g.evaluate(() => hostPeer.dc.close());
+    await expect(g.locator('#send')).toBeDisabled();
+    await expect(h.locator('#count')).toHaveText('1');
+    await expect(g.locator('#incoming')).toHaveValue('');
+    const nextWords = await invite(h);
+    await g.goto(await h.evaluate(() => inviteURL()));
+    await expect(g.locator('#incoming')).toHaveValue(nextWords);
+    await g.locator('#accept').click();
+    await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
+    await expect(h.locator('#count')).toHaveText('2');
+    await send(h, 'De volta');
+    await expect(g.locator('#history .msg p')).toHaveText(['Antes de entrar', 'Depois de entrar', 'De volta']);
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+});
+
+test('sair enquanto o serviço responde não altera a próxima sessão', async ({page}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    // O segundo pedido termina primeiro. Nenhum dos pedidos sai do navegador.
+    window.requests = [];
+    exchange = () => new Promise(resolve => requests.push(resolve));
+  });
+  for (const room of ['Primeira sala', 'Segunda sala']) {
+    await configure(page, 'Lua', room);
+    await page.locator('#guest').click();
+    await page.locator('#incoming').fill('lua-sol');
+    await page.locator('#accept').click();
+    await expect(page.locator('#stop')).toBeEnabled();
+    if (room === 'Primeira sala') {
+      await page.waitForFunction(() => requests.length === 1);
+      await page.locator('#stop').click();
+      await expect(page.locator('#password')).toHaveValue('');
+    }
+  }
+  await page.waitForFunction(() => requests.length === 2);
+  await page.evaluate(() => requests[1]({status:'unavailable'}));
+  await expect(page.locator('#status')).toContainText('indisponível');
+  await page.goto('/#sala=Segunda+sala&convite=lua-cafe');
+  await expect(page.locator('#incoming')).toHaveValue('lua-cafe');
+  await page.evaluate(() => requests[0]({status:'unavailable'}));
+  await expect(page.locator('#status')).toContainText('Novo convite recebido');
+  await expect(page.locator('#sideTitle')).toHaveText('Segunda sala');
+  await expect(page.locator('#accept')).toBeEnabled();
+  await page.locator('#stop').click();
+  await expect(page.locator('#host')).toBeEnabled();
+  await expect(page.locator('#send')).toBeDisabled();
+});

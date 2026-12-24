@@ -12,6 +12,13 @@ Chat em português com comunidades temporárias. O anfitrião mantém a sala abe
 
 O Supabase auxilia a troca de dados de negociação criptografados. O anfitrião lê e retransmite as mensagens para a sala. Cada participante mantém até 300 mensagens em memória. Novos convidados recebem até 30 mensagens recentes. O transporte direto pode falhar em redes que exigem um servidor TURN.
 
+## Quando a conexão falha
+
+- Se faltar a confirmação de entrada, o convidado repete a apresentação até três vezes pelo canal aberto. Essas tentativas não consomem outro convite.
+- Durante uma interrupção, o convidado mantém o rascunho local. Se o canal voltar em até 20 segundos, o envio é reativado. Se ele fechar ou não se recuperar, peça outro convite ao anfitrião.
+- Para voltar à mesma sala com a mesma senha, abra o novo link na aba da sessão ou informe as novas palavras. Confirme em **Conectar**. Ao entrar novamente, o histórico local é substituído pelas mensagens recentes da sala.
+- É possível sair mesmo enquanto o serviço de convites está respondendo. Para mudar de sala ou senha, encerre a sessão e preencha os novos dados.
+
 ## Desenvolvimento e recuperação
 
 O aplicativo é um único arquivo estático, `index.html`. Com Node.js 22 na raiz do repositório, execute `npm install --no-package-lock --ignore-scripts --no-audit --no-fund` e `npm run serve`. Acesse a porta local 4173 e reinicie o servidor após editar o HTML.

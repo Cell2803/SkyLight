@@ -123,3 +123,65 @@ test('anfitrião aguarda o canal abrir para confirmar uma apresentação antecip
     before:{ready:false, count:0}, ready:true, sent:['welcome','members']
   });
 });
+
+test('as tentativas são limitadas e param ao encerrar a sessão', async ({page}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => {
+    mode = 'guest';
+    nick = 'Sol';
+    window.attempts = [];
+    const channel = {
+      readyState: 'open', bufferedAmount: 0, close() {},
+      send: data => attempts.push(JSON.parse(data).attempt ?? 0),
+    };
+    const p = {id:'guest', pc:{close(){}}, ready:false, closed:false};
+    hostPeer = p;
+    peers.set(p.id, p);
+    bind(p, channel);
+  });
+  await page.clock.runFor(15000);
+  expect(await page.evaluate(() => attempts)).toEqual([0,1,2,3]);
+  await page.evaluate(() => {
+    bind(hostPeer, hostPeer.dc);
+    reset();
+  });
+  await page.clock.runFor(30000);
+  expect(await page.evaluate(() => attempts)).toEqual([0,1,2,3,0]);
+  await expect(page.locator('#send')).toBeDisabled();
+  await expect(page.locator('#host')).toBeEnabled();
+});
+
+test('queda breve preserva o rascunho e uma queda longa libera nova entrada', async ({page}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => {
+    mode = 'guest';
+    const p = {
+      id:'guest', ready:true, closed:false, dc:{readyState:'open',close(){}},
+      pc:{connectionState:'connected',close(){}},
+    };
+    hostPeer = p;
+    peers.set(p.id, p);
+    window.changeState = state => {
+      p.pc.connectionState = state;
+      updateConnection(p);
+    };
+    refresh();
+  });
+  await page.locator('#message').fill('rascunho local');
+  await page.evaluate(() => changeState('disconnected'));
+  await expect(page.locator('#presence')).toContainText('Reconectando');
+  await expect(page.locator('#send')).toBeDisabled();
+  await page.clock.runFor(3000);
+  await page.evaluate(() => changeState('connected'));
+  await page.clock.runFor(21000);
+  await expect(page.locator('#message')).toHaveValue('rascunho local');
+  await expect(page.locator('#send')).toBeEnabled();
+  await expect(page.locator('#presence')).toHaveText('Conectado ao anfitrião');
+  await page.evaluate(() => changeState('disconnected'));
+  await page.clock.runFor(21000);
+  await expect(page.locator('#send')).toBeDisabled();
+  await expect(page.locator('#incoming')).toBeVisible();
+  await expect(page.locator('#status')).toContainText('novo convite');
+});
