@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#090f1c" />
+    <meta name="description" content="Crie uma sala temporária no SkyLight e converse por convite, sem cadastro. A senha é compartilhada separadamente." />
     <title>SkyLight P2P · Comunidades privadas</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SkyLight" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2379d5ff' d='M12 0Q13 10.5 24 12Q13 13.5 12 24Q10.5 13.5 0 12Q10.5 10.5 12 0Z'/%3E%3C/svg%3E"
@@ -112,6 +117,11 @@
         stroke-linejoin: round;
         flex: none;
       }
+      .symbols {
+        position: absolute;
+        width: 0;
+        height: 0;
+      }
       .wrap {
         max-width: 1232px;
         width: 92%;
@@ -139,7 +149,6 @@
         display: block;
         position: relative;
         color: var(--accent);
-        filter: drop-shadow(0 0 12px #209aff45);
       }
       .logo .icon {
         width: 37px;
@@ -558,7 +567,6 @@
       }
       dialog::backdrop {
         background: #030813be;
-        backdrop-filter: blur(6px);
       }
       dialog p {
         margin-top: 10px;
@@ -579,6 +587,17 @@
       #membersList li:last-child {
         border: none;
         padding-bottom: 0;
+      }
+      .removeGuest {
+        margin-left: auto;
+        color: var(--danger);
+        padding: 0 6px;
+      }
+      #removeName {
+        overflow-wrap: anywhere;
+      }
+      #removeDialog .row {
+        margin-top: 20px;
       }
       #copyValue {
         width: 100%;
@@ -789,9 +808,10 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="/media.css" />
   </head>
   <body>
-    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0">
+    <svg aria-hidden="true" class="symbols">
       <defs>
         <symbol id="i-star" viewBox="0 0 24 24">
           <path
@@ -849,6 +869,21 @@
         <symbol id="i-chat" viewBox="0 0 24 24">
           <path d="M4 4h16q2 0 2 2v11q0 2-2 2H9l-6 3v-4q-1 0-1-2V6q0-2 2-2M7 10h10M7 14h6" />
         </symbol>
+        <symbol id="i-call" viewBox="0 0 24 24">
+          <path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-3 1Q5 19 3 6q-.5-3 1-3Z"/>
+        </symbol>
+        <symbol id="i-install" viewBox="0 0 24 24">
+          <path d="M12 3v12M7 10l5 5 5-5M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/>
+        </symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24">
+          <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>
+        </symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/>
+        </symbol>
+        <symbol id="i-screen" viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="15" rx="2"/><path d="M8 21h8M12 18v3M12 14V7m-4 4 4-4 4 4"/>
+        </symbol>
         <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></symbol>
       </defs>
     </svg>
@@ -860,11 +895,15 @@
             <svg class="icon" aria-hidden="true"><use href="#i-star" /></svg></span
           >SkyLight <span class="tag">P2P</span>
         </h1>
-        <button id="help" class="quiet">
+        <button id="install" class="quiet" title="Instalar SkyLight" aria-label="Instalar SkyLight">
+          <svg class="icon" aria-hidden="true"><use href="#i-install" /></svg> Instalar
+        </button>
+        <button id="help" class="quiet" aria-label="Como funciona">
           <svg class="icon" aria-hidden="true"><use href="#i-help" /></svg> Como funciona
         </button>
       </div>
     </header>
+    <p id="offline" class="wrap" role="status" hidden>Você está offline. Para conectar pessoas ou gerar convites, volte à internet.</p>
     <main class="wrap">
       <nav id="tabs" aria-label="Seções da sala" hidden>
         <button id="tabRoom" aria-controls="sidebar">
@@ -878,7 +917,7 @@
       <section id="sidebar" class="panel" aria-labelledby="sideTitle">
         <div class="sideHead">
           <h2 id="sideTitle">Comunidade privada</h2>
-          <p id="instructions">Crie uma sala ou entre com um convite.</p>
+          <p id="instructions">Converse por texto, voz e vídeo. Ao criar uma sala, a senha pode ficar em branco.</p>
         </div>
         <div id="identity">
           <label for="nick">Seu apelido</label>
@@ -907,7 +946,7 @@
               type="password"
               autocomplete="off"
               maxlength="80"
-              placeholder="Digite ou gere uma senha"
+              placeholder="Senha do convite"
             /><button id="reveal" class="iconOnly" aria-label="Mostrar senha" title="Mostrar senha">
               <svg class="icon" aria-hidden="true"><use href="#i-eye" /></svg>
             </button>
@@ -946,6 +985,7 @@
             <button id="accept" class="primary wide">
               <svg class="icon" aria-hidden="true"><use href="#i-login" /></svg> Conectar
             </button>
+            <button id="editEntry" class="quiet wide">Corrigir dados de entrada</button>
           </div>
           <div id="hostControls" hidden>
             <div id="inviteBox" hidden>
@@ -964,6 +1004,9 @@
               </div>
               <button id="copyLink" class="primary wide">
                 <svg class="icon" aria-hidden="true"><use href="#i-link" /></svg> Copiar link de convite
+              </button>
+              <button id="shareLink" class="secondary wide" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-send" /></svg> Compartilhar link
               </button>
               <p class="notice">Envie a senha separadamente. Ela não faz parte do link.</p>
             </div>
@@ -991,10 +1034,24 @@
             <h2 id="title">geral</h2>
             <span id="presence">Fora de uma sala</span>
           </div>
+          <button id="joinCall" class="secondary" hidden aria-label="Entrar na chamada" title="Entrar com microfone e câmera desligados">
+            <svg class="icon" aria-hidden="true"><use href="#i-call" /></svg><span>Chamada</span><b id="callCount"></b>
+          </button>
           <button id="members" class="secondary" aria-label="Ver participantes" aria-haspopup="dialog">
             <svg class="icon" aria-hidden="true"><use href="#i-people" /></svg> <span id="count">0</span>
           </button>
         </div>
+        <section id="call" hidden aria-label="Chamada de voz e vídeo">
+          <div id="gallery"></div>
+          <div id="controls">
+            <button id="mic" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Microfone</span></button>
+            <button id="camera" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Câmera</span></button>
+            <button id="screen" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span>Tela</span></button>
+            <button id="hangup" title="Sair da chamada" aria-label="Sair da chamada"><svg class="icon" aria-hidden="true"><use href="#i-call"/></svg><span>Sair</span></button>
+          </div>
+          <p id="callStatus" role="status"></p>
+          <button id="listen" class="primary" hidden>Ativar áudio recebido</button>
+        </section>
         <div class="log">
           <div id="empty">
             <svg class="scene" viewBox="0 0 440 236" fill="none" aria-hidden="true">
@@ -1158,8 +1215,22 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> Conexão direta via WebRTC</span
-      ><span>SkyLight P2P · v0.3.1</span>
+      ><span>SkyLight P2P · v0.4.0</span>
     </footer>
+    <dialog id="installHelp" aria-labelledby="installTitle">
+      <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
+        <button class="iconOnly close" aria-label="Fechar instalação"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <p>Abra a conversa em uma janela própria, direto do ícone do SkyLight.</p>
+      <button class="primary wide" id="promptInstall" hidden>Instalar neste dispositivo</button>
+      <h3>iPhone e iPad</h3>
+      <p>No Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”. Se aparecer “Abrir como App da Web”, mantenha a opção ativada. Toque em Adicionar.</p>
+      <h3>Android</h3>
+      <p>No Chrome, abra o menu ⋮ e escolha “Adicionar à tela inicial” e “Instalar”.</p>
+      <h3>Computador</h3>
+      <p>No Chrome ou Edge, use o ícone de instalação na barra de endereços ou a opção de instalar no menu do navegador. No Safari do Mac, use Arquivo → Adicionar ao Dock.</p>
+      <p>A interface abre offline após a instalação. Os convites precisam de internet. O histórico continua temporário.</p>
+    </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
       <div class="row">
         <h2 id="guideTitle">Como funciona</h2>
@@ -1171,13 +1242,20 @@
       <p>
         Escolha um apelido e um nome para a comunidade. Ao criar a sala, geramos uma senha se o campo estiver
         vazio. Envie o link e a senha por canais separados. Cada convite vale por 5 minutos e aceita uma
-        pessoa. Convide até 20 pessoas.
+        pessoa. Convide até 20 pessoas. Para desconectar alguém, abra a lista de participantes e escolha
+        “Remover”. A pessoa precisará de um novo convite para voltar.
       </p>
       <h3>Para entrar</h3>
       <p>
         Abra o link recebido, informe seu apelido e a senha e confirme a conexão. Sem o link, digite o nome da
-        comunidade e a senha, escolha “Entrar com convite” e informe as duas palavras.
+        comunidade e a senha, escolha “Entrar com convite” e informe as duas palavras. Se precisar ajustar
+        a senha, escolha “Corrigir dados de entrada” para manter as palavras do convite.
       </p>
+      <h3>Voz, vídeo e tela</h3>
+      <p>Na conversa, toque no telefone para entrar com o microfone e a câmera desligados. Até seis pessoas
+        podem participar da chamada. Quem entrar poderá ouvir e ver o que você ativar. Use Tela em navegadores
+        compatíveis e selecione uma janela ou guia. O som da tela não é compartilhado. Toque na imagem para
+        ampliar. Sair da chamada mantém o chat aberto.</p>
       <h3>Privacidade e conexão</h3>
       <p>
         O anfitrião deve ficar online. Ele recebe e distribui as mensagens e os apelidos pelo WebRTC. Novos
@@ -1189,6 +1267,10 @@
         de retransmissão (TURN), algumas redes móveis ou corporativas podem impedir a conexão direta.
       </p>
     </dialog>
+    <dialog id="focusDialog" aria-labelledby="focusTitle">
+      <div class="row"><h2 id="focusTitle"></h2><button class="iconOnly close" aria-label="Fechar ampliação"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button></div>
+      <video id="focusVideo" autoplay muted playsinline></video>
+    </dialog>
     <dialog id="roster" aria-labelledby="rosterTitle">
       <div class="row">
         <h2 id="rosterTitle">Participantes</h2>
@@ -1198,6 +1280,14 @@
       </div>
       <ul id="membersList"></ul>
       <p id="noMembers">Entre em uma sala para ver quem está online.</p>
+    </dialog>
+    <dialog id="removeDialog" aria-labelledby="removeTitle" aria-describedby="removeHint">
+      <h2 id="removeTitle">Remover <bdi id="removeName"></bdi>?</h2>
+      <p id="removeHint">A conexão será encerrada. Para voltar à sala, essa pessoa precisará de outro convite.</p>
+      <div class="row">
+        <button class="quiet close" autofocus>Cancelar</button>
+        <button id="confirmRemove" class="secondary">Remover da sala</button>
+      </div>
     </dialog>
     <dialog id="manualCopy" aria-labelledby="copyLabel">
       <div class="row">
@@ -1235,6 +1325,7 @@
         MAXCODE = 90000,
         MAXWIRE = 100000;
       let pollErrors = 0;
+      const initialInstructions = $('instructions').textContent;
       const b64 = (bytes) => {
         let s = '';
         for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -1250,7 +1341,7 @@
       }
       function lock(v) {
         busy = v;
-        for (const id of ['host', 'guest', 'accept', 'newInvite', 'cancelInvite'])
+        for (const id of ['host', 'guest', 'accept', 'editEntry', 'newInvite', 'cancelInvite'])
           $(id).disabled = v || ((id === 'host' || id === 'guest') && !!mode);
       }
       function validate() {
@@ -1371,6 +1462,7 @@
       }
       function closePeer(p) {
         if (!p || p.closed) return;
+        if ($('removeDialog').open && $('removeDialog').dataset.id === p.id) $('removeDialog').close();
         p.closed = true;
         clearTimeout(p.connectionTimer);
         clearTimeout(p.helloTimer);
@@ -1380,6 +1472,7 @@
           p.pc.close();
         } catch {}
         peers.delete(p.id);
+        if (hostPeer === p) leaveCall(false);
         if (pending === p) {
           pending = null;
           clearInvite();
@@ -1459,22 +1552,43 @@
             const role = document.createElement('small');
             name.textContent = member.name;
             const self = member.id === (mode === 'host' ? 'host' : hostPeer?.id);
-            role.textContent = (i === 0 ? 'Anfitrião' : 'Convidado') + (self ? ' · Você' : '');
+            role.textContent = (i === 0 ? 'Anfitrião' : 'Convidado') + (self ? ' · Você' : '') + (member.call ? ' · Em chamada' : '');
             label.append(name, role);
             item.append(avatar(member.name), label);
+            if (mode === 'host' && !self) {
+              const remove = document.createElement('button');
+              remove.className = 'removeGuest';
+              remove.textContent = 'Remover';
+              remove.setAttribute('aria-label', 'Remover ' + member.name);
+              remove.onclick = () => {
+                $('removeName').textContent = member.name;
+                $('removeDialog').dataset.id = member.id;
+                $('removeDialog').showModal();
+              };
+              item.append(remove);
+            }
             return item;
           }),
         );
       }
+      $('confirmRemove').onclick = () => {
+        const peer = peers.get($('removeDialog').dataset.id);
+        $('removeDialog').close();
+        if (mode !== 'host' || !peer?.ready || peer.closed) return;
+        sendWire(peer, { type: 'removed' });
+        closePeer(peer);
+        status('Participante removido da sala.', true);
+      };
       // Only the host builds membership from authenticated, open connections.
       function syncRoster() {
         if (mode !== 'host') return;
         const connected = [...peers.values()].filter(
           (p) => p.ready && !p.closed && p.dc?.readyState === 'open',
         );
-        roster = [{ id: 'host', name: nick }, ...connected.map((p) => ({ id: p.id, name: p.name }))];
+        roster = [{ id: 'host', name: nick, call: localFlags() }, ...connected.map((p) => ({ id: p.id, name: p.name, call: p.call }))];
         for (const p of connected) sendWire(p, { type: 'members', members: roster });
         renderRoster();
+        syncCall();
       }
       function receiveRoster(data) {
         if (!Array.isArray(data) || !data.length || data.length > LIMIT + 1 || data[0]?.id !== 'host') return;
@@ -1490,8 +1604,10 @@
           )
         )
           return;
-        roster = data.map(({ id, name }) => ({ id, name }));
+        if (new Set(data.map(m => m.id)).size !== data.length) return;
+        roster = data.map(({ id, name, call }) => ({ id, name, call: readFlags(call) }));
         renderRoster();
+        syncCall();
       }
       function refresh() {
         const host = mode === 'host',
@@ -1508,6 +1624,7 @@
               : 'Aguardando anfitrião'
             : 'Fora de uma sala';
         $('message').disabled = $('send').disabled = !active;
+        updateCallControls();
         $('chat').classList.toggle('online', active);
         $('title').textContent = mode ? 'geral · ' + room : 'geral';
         $('title').title = $('title').textContent;
@@ -1548,6 +1665,7 @@
         const log = $('history');
         if (log.scrollHeight - log.scrollTop - log.clientHeight < 32) $('latest').hidden = true;
       };
+      const chatTime = new Intl.DateTimeFormat('pt-BR', {hour: '2-digit', minute: '2-digit'});
       function render(m) {
         $('empty').hidden = true;
         const log = $('history');
@@ -1559,16 +1677,13 @@
           name = document.createElement('strong');
         name.textContent = m.nick;
         content.append(name);
-        if (self) {
+        if (self || m.sender === 'host') {
           const label = document.createElement('small');
-          label.textContent = 'Você';
+          label.textContent = self ? 'Você' : 'Anfitrião';
           content.append(label);
         }
         const time = document.createElement('time');
-        time.textContent = new Date(m.time).toLocaleTimeString('pt-BR', {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+        time.textContent = chatTime.format(m.time);
         const body = document.createElement('p');
         body.textContent = m.body;
         content.append(time, body);
@@ -1590,7 +1705,7 @@
           typeof m.nick !== 'string' ||
           m.nick.length > 40 ||
           typeof m.time !== 'number' ||
-          !Number.isFinite(m.time)
+          !Number.isFinite(m.time) || Math.abs(m.time) > 8640000000000000
         )
           return;
         history.push(m);
@@ -1658,6 +1773,7 @@
           if (p.closed || typeof e.data !== 'string' || e.data.length > MAXWIRE) return;
           try {
             const x = JSON.parse(e.data);
+            if (p.ready && handleCallPacket(p, x)) return;
             if (mode === 'host') {
               const attempt = x.attempt ?? 0;
               if (
@@ -1692,7 +1808,10 @@
                   });
               }
             } else if (mode === 'guest') {
-              if (!p.ready && x.type === 'welcome' && x.room === room) {
+              if (p.ready && x.type === 'removed') {
+                closePeer(p);
+                status('O anfitrião removeu você da sala. Para voltar, peça um novo convite.');
+              } else if (!p.ready && x.type === 'welcome' && x.room === room) {
                 p.ready = true;
                 clearTimeout(p.connectionTimer);
                 clearTimeout(p.helloTimer);
@@ -1854,13 +1973,16 @@
         $('incoming').value = words;
         $('instructions').textContent =
           'Convite recebido. Informe seu apelido e a senha enviada pelo anfitrião.';
+        showLinkEntry();
+      }
+      function showLinkEntry() {
         $('host').hidden = $('gen').hidden = true;
         $('guest').className = 'primary wide';
         $('dismiss').hidden = false;
       }
       function clearEntry() {
         $('incoming').value = '';
-        $('instructions').textContent = 'Crie uma sala ou entre com um convite.';
+        $('instructions').textContent = initialInstructions;
         $('host').hidden = $('gen').hidden = false;
         $('guest').className = 'secondary wide';
         $('dismiss').hidden = true;
@@ -2027,7 +2149,9 @@
         }
       }
       function reset() {
+        leaveCall(false);
         clearInvite();
+        for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
         epoch++;
         mode = null;
         setRevealed(false);
@@ -2075,6 +2199,18 @@
         tick();
         if (pairingToken) copyText(inviteURL(), 'Link copiado sem a senha');
       };
+      $('shareLink').hidden = typeof navigator.share !== 'function';
+      $('shareLink').onclick = async () => {
+        tick();
+        if (!pairingToken) return;
+        const token = pairingToken;
+        try {
+          await navigator.share({ title: 'Convite para o SkyLight', url: inviteURL() });
+        } catch (error) {
+          if (token === pairingToken && error.name !== 'AbortError')
+            status('Não foi possível compartilhar. Use “Copiar link de convite”.');
+        }
+      };
       $('host').onclick = () =>
         run(async () => {
           if (!$('password').value && $('nick').value.trim() && $('room').value.trim()) $('gen').click();
@@ -2091,6 +2227,17 @@
         if (mode === 'guest') ($('incoming').value ? $('accept') : $('incoming')).focus();
       };
       $('accept').onclick = () => run(handleCode);
+      $('editEntry').onclick = () => {
+        if (mode !== 'guest' || hostPeer || busy) return;
+        const words = $('incoming').value;
+        const fromLink = !$('dismiss').hidden;
+        reset();
+        $('incoming').value = words;
+        if (fromLink) showLinkEntry();
+        $('instructions').textContent = 'Confira os dados e digite a senha recebida.';
+        status(words ? 'Palavras do convite mantidas.' : '', true);
+        $('password').focus();
+      };
       $('newInvite').onclick = () => run(makeInvite);
       $('cancelInvite').onclick = () => {
         if (!busy && pending) {
@@ -2114,9 +2261,9 @@
         $('message').focus();
       };
       window.addEventListener('pagehide', reset);
-      refresh();
       window.addEventListener('hashchange', readInvite);
-      readInvite();
     </script>
+    <script src="/call.js"></script>
+    <script src="/install.js"></script>
   </body>
 </html>

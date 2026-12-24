@@ -1,4 +1,4 @@
-# SkyLight P2P 0.3.1
+# SkyLight P2P 0.4.0
 
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 
@@ -19,10 +19,29 @@ O Supabase auxilia a troca de dados de negociação criptografados. O anfitrião
 - Para voltar à mesma sala com a mesma senha, abra o novo link na aba da sessão ou informe as novas palavras. Confirme em **Conectar**. Ao entrar novamente, o histórico local é substituído pelas mensagens recentes da sala.
 - É possível sair mesmo enquanto o serviço de convites está respondendo. Para mudar de sala ou senha, encerre a sessão e preencha os novos dados.
 
-## Desenvolvimento e recuperação
+## Instalação e chamadas
 
-O aplicativo é um único arquivo estático, `index.html`. Com Node.js 22 na raiz do repositório, execute `npm install --no-package-lock --ignore-scripts --no-audit --no-fund` e `npm run serve`. Acesse a porta local 4173 e reinicie o servidor após editar o HTML.
+Abra [SkyLight](https://superb-croissant-2636e0.netlify.app) e use **Instalar**. A versão instalável é um aplicativo web progressivo (PWA). O sistema abre uma janela própria usando o motor de navegação já instalado. No Chrome ou Edge para computador e Android, use o comando de instalação. No Safari do iPhone e iPad, escolha Compartilhar → Adicionar à Tela de Início. No Safari para macOS use Arquivo → Adicionar ao Dock. O aplicativo pode ser desinstalado pelo sistema ou pelo navegador.
 
-Para rodar a suíte, pare o servidor manual, instale o Chromium com `npx playwright install --with-deps chromium` e execute `npm test`. O Playwright inicia o servidor de teste. Os testes em `qa/` usam WebRTC real com sinalização simulada por padrão. A opção `live_signal` do fluxo manual em `.github/workflows/qa.yml` usa o serviço real nos testes de pareamento. Testes na mesma máquina não comprovam conectividade entre redes públicas distintas.
+Após a primeira carga online, a interface pode abrir offline. O cache guarda somente arquivos estáticos da interface. Convites precisam de internet. A senha nunca acompanha o link, inclusive em **Compartilhar link**. Para corrigir a senha antes de conectar, use **Corrigir dados de entrada**. O anfitrião pode abrir a lista de participantes, escolher **Remover** e confirmar. O participante desconectado precisa de outro convite.
 
-Para publicar, use somente o `index.html` aprovado na raiz do pacote. Não publicar automaticamente no Netlify antes da aprovação. Não armazenar credenciais privadas neste repositório. Preserve os arquivos originais em `historico/`.
+Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cada uma pode ligar microfone, câmera e tela separadamente. Clique na imagem para ampliar. O botão **Sair** encerra apenas a chamada. O navegador pode solicitar permissão a cada uso. A transmissão da tela depende de suporte a getDisplayMedia e não inclui o som do dispositivo.
+
+As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização das chamadas pelo canal de dados. O áudio e o vídeo trafegam entre os pares com mídia ativa. Participantes na mesma chamada podem conhecer os endereços de rede uns dos outros. O consumo de banda e processamento aumenta com o número de pessoas transmitindo. Quem entra em uma chamada em curso pode receber as transmissões ativas.
+
+## Consumo e privacidade
+
+- Sem bibliotecas de interface em produção, telemetria, notificações em segundo plano, cadastro ou banco local de mensagens.
+- O app cria conexões de mídia só quando pelo menos uma das duas pessoas transmite. As capturas param ao desligar o recurso, sair da chamada ou encerrar a sessão.
+- Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados pelo navegador, a preferência para câmera é 320 × 180 a 12 fps. A tela é limitada a 1024 × 640 e 6 fps. Nos demais dispositivos, a preferência da câmera é 640 × 360 a 18 fps e o limite de tela é 1440 × 900 e 12 fps. O navegador e o dispositivo determinam as resoluções efetivas.
+- O teste de repouso mede a página por cinco segundos após a instalação do cache. Registra memória usada pelo JavaScript, tempo de tarefas do renderizador, requisições e gravações em Storage.setItem e IndexedDB.add/put. Não mede RAM total, CPU do sistema ou gravações físicas do navegador.
+
+## Desenvolvimento e publicação
+
+Use Node.js 24.5 ou superior, npm e zip. Execute `npm install --no-package-lock --ignore-scripts --no-audit --no-fund` e `npm run serve` para iniciar na porta 4173. Reinicie o servidor após editar os arquivos. Ao alterar os arquivos do aplicativo, atualize a versão do cache em `sw.js`. Feche as janelas antigas para ativar a versão nova.
+
+Para testar, pare o servidor manual e execute `npx playwright install --with-deps chromium` e `npm test`. Os testes usam WebRTC real com dispositivos simulados, sem acessar equipamentos pessoais. A sinalização é simulada por padrão. O fluxo SkyLight QA com `live_signal` testa também o Supabase real. Os testes em uma máquina não comprovam conectividade entre redes distintas.
+
+`npm run package` monta o ZIP com a lista explícita de arquivos em `qa/files.mjs` e os cabeçalhos de segurança. Com autorização de publicação, gh autenticado e NETLIFY_AUTH_TOKEN no ambiente, `npm run publicar` verifica se o commit corresponde à main aprovada no GitHub Actions, confere o destino, publica no Netlify, compara os arquivos e dispara a verificação pública. Acompanhe o resultado do fluxo SkyLight QA na main com `public_site`. Ele valida a instalação, o chat e a chamada na URL publicada. Para conferir o conteúdo sem publicar, use `npm run verificar`.
+
+Em caso de regressão, abra Deploys no Netlify e restaure a publicação anterior indicada pelo comando. Nunca armazene credenciais privadas no repositório. Preserve os arquivos originais em `historico/`.

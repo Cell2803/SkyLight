@@ -1,8 +1,14 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
-const html = await readFile(new URL('../index.html', import.meta.url));
-http.createServer((req,res)=>{
- if(req.url !== '/' && req.url !== '/index.html'){res.writeHead(404);res.end();return;}
- res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
- res.end(html);
-}).listen(4173,'127.0.0.1');
+import {securityHeaders} from './headers.mjs';
+import {files} from './files.mjs';
+
+const assets = new Map();
+for (const path of Object.keys(files)) assets.set(path, await readFile(new URL('../' + path, import.meta.url)));
+const headers = securityHeaders(assets.get('index.html'));
+http.createServer((req,res) => {
+  const path = req.url.split('?')[0].slice(1) || 'index.html';
+  if (!assets.has(path)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, {...headers, 'Content-Type':files[path], 'Cache-Control':'no-store'});
+  res.end(assets.get(path));
+}).listen(Number(process.env.PORT || 4173), '127.0.0.1');

@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 
 const live=process.env.SKYLIGHT_LIVE_SIGNAL==='1';
 const endpoint='**/rest/v1/rpc/skylight_pair_exchange';
@@ -24,7 +25,12 @@ async function client(browser,f){
  const context=await browser.newContext();
  if(!live)await context.route(endpoint,r=>f.route(r));
  const page=await context.newPage();
- await page.goto('/');
+ const res=await page.goto('/');
+ if(process.env.SKYLIGHT_PUBLIC_SITE==='1'){
+  expect(res.ok()).toBeTruthy();
+  expect((await res.body()).equals(readFileSync('index.html'))).toBeTruthy();
+  expect(res.headers()['permissions-policy']).toContain('microphone=(self)');
+ }
  return {context,page};
 }
 async function configure(p,n,r,pw){
@@ -318,4 +324,118 @@ test('sair enquanto o serviço responde não altera a próxima sessão', async (
   await page.locator('#stop').click();
   await expect(page.locator('#host')).toBeEnabled();
   await expect(page.locator('#send')).toBeDisabled();
+});
+
+test('chamada em grupo, compartilhamento, correção da senha e remoção', async ({browser}) => {
+  const f = fixture(), clients = [], errors = [];
+  try {
+    for (let i = 0; i < 3; i++) clients.push(await client(browser, f));
+    const [h, g, b] = clients.map(c => c.page);
+    for (const p of [h,g,b]) p.on('pageerror', e => errors.push(e.message));
+    const room = 'QA chamada ' + randomUUID();
+    await h.addInitScript(() => Object.defineProperty(navigator,'share',{
+      value: async data => { window.shared = data; },
+    }));
+    await h.reload();
+    await configure(h,'Lua',room);
+    await invite(h,true);
+    const pw = await h.locator('#password').inputValue();
+    await h.locator('#shareLink').click();
+    const data = await h.evaluate(() => window.shared);
+    expect(Object.keys(data).sort()).toEqual(['title','url']);
+    expect(JSON.stringify(data)).not.toContain(pw);
+    await g.setViewportSize({width:390, height:844});
+    await g.goto(data.url);
+    await g.locator('#nick').fill('Sol');
+    await g.locator('#password').fill((pw[0] === 'A' ? 'B' : 'A') + pw.slice(1));
+    await g.locator('#guest').click();
+    await g.locator('#accept').click();
+    await expect(g.locator('#status')).toContainText('indisponível');
+    await g.locator('#editEntry').click();
+    await expect(g.locator('#room')).toHaveValue(room);
+    await expect(g.locator('#password')).toHaveValue('');
+    await g.locator('#password').fill(pw);
+    await g.locator('#guest').click();
+    await g.locator('#accept').click();
+    await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
+    await configure(b,'Estrela',room,pw);
+    await join(b,await invite(h));
+    for (const p of [h,g,b]) {
+      await p.locator('#joinCall').click();
+      await expect(p.locator('#mic')).toBeEnabled({timeout:10000});
+      await expect(p.locator('#mic')).toHaveAttribute('aria-pressed','false');
+      await expect(p.locator('#camera')).toHaveAttribute('aria-pressed','false');
+    }
+    for (const p of [h,g,b]) {
+      await expect(p.locator('.tile')).toHaveCount(3);
+      expect(await p.evaluate(() => links.size)).toBe(0);
+    }
+    await test.step('áudio e câmera simultâneos entre convidados', async () => {
+      for (const key of ['mic','camera']) {
+        await g.locator('#' + key).click();
+        await expect(g.locator('#' + key)).toHaveAttribute('aria-pressed','true',{timeout:8000});
+      }
+      await expect.poll(() => g.evaluate(() => [...links.values()].map(l => l.pc.connectionState)),
+        {timeout:30000}).toEqual(['connected','connected']);
+      for (const p of [h,b]) {
+        await expect.poll(() => p.evaluate(async () => {
+          const link = links.get(roster.find(m => m.name === 'Sol').id);
+          const stats = [...(await link.pc.getStats()).values()].filter(s => s.type === 'inbound-rtp');
+          return [stats.some(s => s.kind === 'audio' && s.bytesReceived > 0),
+            stats.some(s => s.kind === 'video' && s.framesDecoded > 0)];
+        }), {timeout:18000}).toEqual([true,true]);
+      }
+      await g.locator('#mic').click();
+      await expect(b.locator('#gallery .audible')).toHaveCount(0);
+      await g.locator('#camera').click();
+      for (const p of [h,g,b]) await expect.poll(() => p.evaluate(() => links.size)).toBe(0);
+    });
+    await test.step('tela e câmera em canais independentes', async () => {
+      for (const key of ['camera','screen']) {
+        await h.locator('#' + key).click();
+        await expect(h.locator('#callStatus')).not.toContainText(/indisponível|sem permissão/);
+        await expect(h.locator('#' + key)).toHaveAttribute('aria-pressed','true',{timeout:9000});
+      }
+      await expect.poll(() => g.locator('#gallery video:visible').evaluateAll(v => v.filter(x => x.videoWidth > 0).length),
+        {timeout:18000}).toBe(2);
+      await g.locator('.presenting').click();
+      await expect(g.locator('#focusDialog')).toBeVisible();
+      await h.evaluate(() => {
+        const t = localCall.tracks.screen;
+        t.stop();
+        t.dispatchEvent(new Event('ended'));
+      });
+      await expect(g.locator('#focusDialog')).not.toBeVisible();
+      await expect(g.locator('#gallery video:visible')).toHaveCount(1);
+      await send(h,'Mensagem durante a chamada');
+      await expect(g.locator('#history')).toContainText('Mensagem durante a chamada');
+    });
+    await g.locator('#members').click();
+    await expect(g.locator('.removeGuest')).toHaveCount(0);
+    await g.locator('#roster .close').click();
+    await h.locator('#members').click();
+    await h.getByRole('button',{name:'Remover Estrela'}).click();
+    await h.locator('#removeDialog .close').click();
+    await expect(h.locator('#count')).toHaveText('3');
+    await h.getByRole('button',{name:'Remover Estrela'}).click();
+    await h.locator('#confirmRemove').click();
+    await expect(b.locator('#call')).toBeHidden();
+    await expect(b.locator('#send')).toBeDisabled();
+    await expect(g.locator('.tile')).toHaveCount(2);
+    await h.locator('#roster .close').click();
+    await h.evaluate(() => { window.testCamera = localCall.tracks.camera; });
+    await h.locator('#hangup').click();
+    expect(await h.evaluate(() => window.testCamera.readyState)).toBe('ended');
+    await expect(g.locator('.tile')).toHaveCount(1);
+    await send(g,'Só texto');
+    await expect(h.locator('#history')).toContainText('Só texto');
+    await h.locator('#stop').click();
+    await expect(g.locator('#call')).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    for (const {page,context} of clients) {
+      await page.evaluate(() => reset()).catch(() => {});
+      await context.close();
+    }
+  }
 });

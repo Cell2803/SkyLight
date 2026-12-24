@@ -1,9 +1,12 @@
 {
   "name": "skylight-p2p-qa",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "scripts": {
     "test": "playwright test",
+    "package": "node qa/netlify.mjs package",
+    "publicar": "node --use-env-proxy qa/netlify.mjs publish && gh workflow run qa.yml --repo Cell2803/SkyLight --ref main -f public_site=true",
+    "verificar": "node --use-env-proxy qa/netlify.mjs verify",
     "serve": "node qa/server.mjs"
   },
   "devDependencies": {
