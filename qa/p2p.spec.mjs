@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {matchesAsset} from './files.mjs';
 
 const live=process.env.SKYLIGHT_LIVE_SIGNAL==='1';
 const endpoint='**/rest/v1/rpc/skylight_pair_exchange';
@@ -28,7 +29,7 @@ async function client(browser,f){
  const res=await page.goto('/');
  if(process.env.SKYLIGHT_PUBLIC_SITE==='1'){
   expect(res.ok()).toBeTruthy();
-  expect((await res.body()).equals(readFileSync('index.html'))).toBeTruthy();
+  expect(matchesAsset('index.html',await res.body(),readFileSync('index.html'))).toBeTruthy();
   expect(res.headers()['permissions-policy']).toContain('microphone=(self)');
  }
  return {context,page};

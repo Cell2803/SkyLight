@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+
 export const files = {
   'index.html': 'text/html; charset=utf-8',
   'media.css': 'text/css',
@@ -9,3 +11,18 @@ export const files = {
   'icon-192.png': 'image/png',
   'icon-512.png': 'image/png',
 };
+
+// Netlify can prepend a hosting comment to the Brotli variant of the HTML.
+// Pin the exact reviewed comment. All executable content must match byte for byte.
+export function matchesAsset(path, actual, expected) {
+  if (actual.equals(expected)) return true;
+  if (path !== 'index.html' || actual.length !== expected.length + 326) return false;
+  const start = actual.indexOf('<!-- This site is hosted on Netlify.');
+  if (start < 0 || !expected.subarray(0,start).toString().endsWith('<meta charset="utf-8" />\n')) return false;
+  const end = start + 326;
+  const comment = actual.subarray(start,end);
+  return createHash('sha256').update(comment).digest('hex') ===
+      '7feb82a3fbce8fa2e6dd08f470606065108250eea5258e36e508ecb7f28c85b5' &&
+    actual.subarray(0,start).equals(expected.subarray(0,start)) &&
+    actual.subarray(end).equals(expected.subarray(start));
+}

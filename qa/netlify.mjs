@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
 import {securityHeaders} from './headers.mjs';
-import {files} from './files.mjs';
+import {files,matchesAsset} from './files.mjs';
 
 const site = 'https://superb-croissant-2636e0.netlify.app';
 const siteId = '8f8fd6da-a786-4d08-b351-4dbdbcfb200b';
@@ -73,7 +73,7 @@ async function verify() {
     const response = await fetch(site+'/'+(path === 'index.html' ? '' : path),{
       redirect:'error',cache:'no-cache',signal:AbortSignal.timeout(18000),
     });
-    assert(response.ok && Buffer.from(await response.arrayBuffer()).equals(bytes),'Diferença em '+path);
+    assert(response.ok && matchesAsset(path,Buffer.from(await response.arrayBuffer()),bytes),'Diferença em '+path);
     if (path === 'index.html') {
       for (const [k,v] of Object.entries(headers)) assert.equal(response.headers.get(k),v,k);
     }

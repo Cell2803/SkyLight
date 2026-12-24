@@ -38,7 +38,7 @@ jobs:
         run: |
           npm run verificar
           npm test -- --grep 'WebRTC real:|chamada em grupo|instalação, abertura offline|repouso sem consultas'
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always() && !inputs.public_site
         with:
           name: skylight-qa-${{ github.run_id }}
@@ -49,7 +49,7 @@ jobs:
       - name: Package verified candidate
         if: success() && !inputs.public_site
         run: npm run package
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: success() && !inputs.public_site
         with:
           name: skylight-candidate-${{ github.sha }}
