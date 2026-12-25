@@ -26,6 +26,7 @@ test.beforeEach(async ({page}) => {
       if (command === 'audio_start' && window.failAudio) throw Error();
       if (command === 'audio_read') {
         await new Promise(r => setTimeout(r,20));
+        if (window.failRead) throw Error();
         const pcm = new Int16Array(1920);
         for(let i=0;i<pcm.length;i++) pcm[i] = i%48<24 ? 6000 : -6000;
         return pcm.buffer;
@@ -90,12 +91,63 @@ test('Windows • fonte sem captura nativa segue sem áudio misturado',async ({p
   await page.click('#startScreen');
   await expect(page.locator('#callStatus')).toContainText('não conseguiu isolar');
   expect(await page.evaluate(()=>[localFlags().screen,localFlags().screenAudio,voiceMuted('any')])).toEqual([true,false,false]);
+  await expect(page.locator('#audioWarning')).toBeVisible();
   await page.click('#changeSource');
   await page.uncheck('#includeAudio');
   await page.click('#pickSource');
   await page.click('#startScreen');
   await page.waitForFunction(()=>!localCall.pending.has('screen')&&!localCall.wantSound);
   expect(await page.evaluate(()=>commands.filter(c=>c==='audio_start').length)).toBe(1);
+  await expect(page.locator('#audioWarning')).toBeHidden();
+});
+test('Windows • tela inteira com recusa de áudio, interrupção e nova tentativa na mesma chamada',async ({page})=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.evaluate(()=>{
+    const pick=navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getDisplayMedia=async opts=>{
+      if (opts.audio !== false || opts.systemAudio !== 'exclude') throw Error('Mistura de áudio');
+      const media=await pick(opts);
+      const video=media.getVideoTracks()[0];
+      const settings=video.getSettings.bind(video);
+      video.getSettings=()=>({...settings(),displaySurface:'monitor'});
+      return media;
+    };
+    window.failAudio=true;
+  });
+  await enter(page);
+  const share=async()=>{
+    await page.click('#pickSource');
+    await expect(page.locator('#sourcePreview')).toBeVisible();
+    await expect(page.locator('#includeAudio')).toBeChecked();
+    await page.click('#startScreen');
+  };
+  await share();
+  await expect(page.locator('#audioWarning')).toContainText('versão do Windows');
+  await page.click('#mic');
+  await page.waitForFunction(()=>localFlags().mic);
+  await expect(page.locator('#audioWarning')).toBeVisible();
+  await page.evaluate(()=>{
+    window.callMic=localCall.tracks.mic;
+    window.failAudio=false;
+  });
+  for (let i=0;i<2;i++) {
+    await page.evaluate(()=>{window.oldVideo=localCall.tracks.screen; window.failRead=false;});
+    await page.click('#changeSource');
+    await share();
+    await page.waitForFunction(()=>localFlags().screenAudio);
+    await expect(page.locator('#audioWarning')).toBeHidden();
+    expect(await page.evaluate(()=>[oldVideo.readyState,localCall.tracks.screen.getSettings().displaySurface])).toEqual(['ended','monitor']);
+    if (!i) {
+      await page.evaluate(()=>{window.failRead=true});
+      await expect(page.locator('#audioWarning')).toContainText('interrompido');
+      expect(await page.evaluate(()=>[localFlags().screen,localFlags().screenAudio])).toEqual([true,false]);
+    }
+  }
+  await page.click('#screen');
+  await expect.poll(()=>page.evaluate(()=>commands.filter(c=>c==='audio_stop').length)).toBe(3);
+  expect(await page.evaluate(()=>[localCall.tracks.mic===callMic,callMic.readyState,localFlags().screen])).toEqual([true,'live',false]);
+  expect(errors).toEqual([]);
 });
 test('Windows • convite Web, sem retransmissor no modo direto ou Radmin',async ({page})=>{
   expect(await page.evaluate(()=>inviteBase().origin)).toBe('https://superb-croissant-2636e0.netlify.app');

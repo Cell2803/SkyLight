@@ -15,7 +15,8 @@ use windows::{
         Media::Audio::*,
         System::{
             Com::{
-                CoInitializeEx, CoUninitialize, StructuredStorage::*, BLOB, COINIT_MULTITHREADED,
+                CoInitializeEx, CoTaskMemAlloc, CoUninitialize, StructuredStorage::*, BLOB,
+                COINIT_MULTITHREADED,
             },
             Threading::{CreateEventW, GetCurrentProcessId, WaitForSingleObject},
             Variant::VT_BLOB,
@@ -67,7 +68,13 @@ pub async fn audio_start(id: u32, state: tauri::State<'_, Audio>) -> Result<(), 
                 CoUninitialize();
             }
         });
-    if spawned.is_err() || result.await.is_err() {
+    // Bound the whole startup, including the driver's Initialize and Start calls.
+    if spawned.is_err()
+        || !matches!(
+            tokio::time::timeout(Duration::from_secs(7), result).await,
+            Ok(Ok(()))
+        )
+    {
         state.stop(Some(id));
         return Err("Captura isolada indisponível neste Windows.");
     }
@@ -118,28 +125,45 @@ impl Drop for Event {
     }
 }
 
-// No ordinary endpoint loopback fallback. It would send the call back to its participants.
-unsafe fn activate() -> Result<IAudioClient, Box<dyn std::error::Error>> {
-    let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
+// VT_BLOB is owned by the outer PROPVARIANT. windows-rs calls PropVariantClear
+// on every return path, including errors from ActivateAudioInterfaceAsync.
+// Only COM-allocated storage may be handed to this destructor.
+fn loopback_params() -> Result<PROPVARIANT, &'static str> {
+    let size = size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>();
+    let data = unsafe { CoTaskMemAlloc(size) }.cast::<AUDIOCLIENT_ACTIVATION_PARAMS>();
+    if data.is_null() {
+        return Err("Sem memória para iniciar o áudio.");
+    }
+    let params = AUDIOCLIENT_ACTIVATION_PARAMS {
         ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
         Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
             ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
-                TargetProcessId: GetCurrentProcessId(),
+                TargetProcessId: unsafe { GetCurrentProcessId() },
                 ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
             },
         },
     };
-    let mut prop = PROPVARIANT::default();
-    prop.Anonymous.Anonymous = ManuallyDrop::new(PROPVARIANT_0_0 {
-        vt: VT_BLOB,
-        Anonymous: PROPVARIANT_0_0_0 {
-            blob: BLOB {
-                cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32,
-                pBlobData: (&mut params as *mut AUDIOCLIENT_ACTIVATION_PARAMS).cast(),
-            },
+    // CoTaskMemAlloc provides aligned storage. Transfer ownership exactly once.
+    unsafe { data.write(params) };
+    Ok(PROPVARIANT {
+        Anonymous: PROPVARIANT_0 {
+            Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
+                vt: VT_BLOB,
+                Anonymous: PROPVARIANT_0_0_0 {
+                    blob: BLOB {
+                        cbSize: size as u32,
+                        pBlobData: data.cast(),
+                    },
+                },
+                ..Default::default()
+            }),
         },
-        ..Default::default()
-    });
+    })
+}
+
+// No ordinary endpoint loopback fallback. It would send the call back to its participants.
+unsafe fn activate() -> Result<IAudioClient, Box<dyn std::error::Error>> {
+    let prop = loopback_params()?;
     let (tx, rx) = mpsc::sync_channel(1);
     let handler: IActivateAudioInterfaceCompletionHandler = Completion(tx).into();
     let op = ActivateAudioInterfaceAsync(
@@ -223,4 +247,46 @@ unsafe fn run(
     }
     client.Stop()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Com::CoGetMalloc;
+
+    #[test]
+    fn windows_audio_blob_is_com_owned_on_success_and_error() {
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
+            {
+                let allocator = CoGetMalloc(1).unwrap();
+                for _ in 0..1024 {
+                    let prop = loopback_params().unwrap();
+                    assert_eq!(prop.vt(), VT_BLOB);
+                    let blob = prop.Anonymous.Anonymous.Anonymous.blob;
+                    assert_eq!(
+                        blob.cbSize as usize,
+                        size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>()
+                    );
+                    let ptr = blob.pBlobData.cast::<AUDIOCLIENT_ACTIVATION_PARAMS>();
+                    let size = allocator.GetSize(Some(ptr.cast()));
+                    assert_ne!(size, usize::MAX);
+                    assert!(size >= blob.cbSize as usize);
+                    assert_eq!(
+                        (*ptr).ActivationType,
+                        AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK
+                    );
+                    let config = (*ptr).Anonymous.ProcessLoopbackParams;
+                    assert_eq!(config.TargetProcessId, GetCurrentProcessId());
+                    assert_eq!(
+                        config.ProcessLoopbackMode,
+                        PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
+                    );
+                    // Normal return or refused activation both drop the owning variant.
+                    drop(prop);
+                }
+            }
+            CoUninitialize();
+        }
+    }
 }

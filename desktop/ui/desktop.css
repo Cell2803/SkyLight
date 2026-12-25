@@ -1,4 +1,5 @@
 #help { margin-left:auto }
+#audioWarning { color:#ffd299; width:100%; text-align:center }
 #assisted { color: var(--mint); background:#114039; border-color:#226753; padding:5px 10px }
 #summary:not([hidden]) ~ #assistOption, #vpnHint:not([hidden]) ~ #assistOption, #tabSound { display:none }
 #assistOption { margin:12px 0 0; padding:10px 12px; border:1px solid var(--border); background:#0a1526; border-radius:12px }

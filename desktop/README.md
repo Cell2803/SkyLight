@@ -1,4 +1,4 @@
-# SkyLight para Windows 0.9.0 • teste local
+# SkyLight para Windows 0.9.1 • teste local
 
 O usuário pediu validação no próprio PC antes de publicar. Manter a versão Web, o botão Instalar e a main como estão até a confirmação. Esta compilação x64 usa Tauri 2, WebView2 e a interface compartilhada da Web. O aplicativo não instala serviços, adaptadores ou regras de firewall. O perfil do WebView2 é separado do perfil da PWA.
 
@@ -24,6 +24,8 @@ cargo test --lib --locked --manifest-path desktop/Cargo.toml
 Para integrar o teste WebRTC ao transporte Rust, aponte SKY_BRIDGE para o executável de teste gerado por cargo test --lib --no-run e repita o teste do desktop. O teste online_pair é separado e opcional. Usa os servidores da n0 com identidades de teste descartáveis. O modo --check-startup encerra o executável ao confirmar a inicialização da interface, sem solicitar captura.
 
 ## Funcionamento
+
+A versão 0.9.1 corrige a liberação indevida de memória ao iniciar a captura de áudio. O teste nativo pode ser executado no Windows com `cargo test --locked --manifest-path desktop/Cargo.toml --bin skylight` depois de preparar a interface. Se o Windows recusar a captura ou a inicialização passar de sete segundos, o app continua com imagem e chamada e exibe um aviso. Use **Trocar fonte** para tentar novamente.
 
 - A prévia local é liberada ao cancelar, fechar ou iniciar a transmissão. O Windows mantém sua janela de escolha com consentimento do usuário. O aplicativo envia a faixa de vídeo do WebView2 pelo mesmo WebRTC da Web.
 - O som do computador é separado via WASAPI com exclusão da árvore de processos. A Microsoft documenta esse modo a partir da compilação 20348 do Windows. Recomenda-se Windows 11. Versões sem suporte continuam com imagem e voz. O áudio inclui todos os outros programas mesmo ao escolher uma janela. Nenhum áudio é salvo pelo aplicativo.

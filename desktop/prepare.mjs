@@ -19,6 +19,7 @@ function replace(pattern,value) {
   html = next;
 }
 replace('src="./install.js"', 'src="./desktop.js"');
+replace('<span id="shareState"', '<span id="audioWarning" role="status" hidden></span><span id="shareState"');
 replace('</head>', '<link rel="stylesheet" href="./desktop.css"></head>');
 replace('SkyLight P2P · v0.8.1','SkyLight Windows · v'+JSON.parse(readFileSync('tauri.conf.json')).version);
 replace('<button id="install"', '<span id="assisted" class="tag" hidden>Rede SkyLight ativa</span><button id="install" hidden');

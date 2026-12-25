@@ -51,6 +51,10 @@
 
   let next = 0;
   const streams = new WeakMap();
+  function audioWarning(message) {
+    $('audioWarning').textContent = message;
+    $('audioWarning').hidden = !message;
+  }
   async function addAudio(media) {
     const id = ++next;
     let ctx, track, stopped = false;
@@ -83,7 +87,7 @@
         close();
         if (localCall?.tracks.screenAudio === track) {
           setSources({screenAudio:null});
-          hint('Áudio do Windows interrompido. Use Trocar fonte para tentar novamente.');
+          audioWarning('Áudio do computador interrompido. Use Trocar fonte para tentar novamente.');
         } else track.stop();
       });
     } catch (e) { console.warn("Falha na captura isolada", e?.name || "Windows"); close(); track?.stop(); }
@@ -151,7 +155,13 @@
       track.stop(); return;
     }
     await captureSource('screen', true, undefined, stream);
-    if (localCall?.tracks.screen !== track) stream.getTracks().forEach(stopSource);
+    if (localCall?.tracks.screen !== track) {
+      stream.getTracks().forEach(stopSource);
+      return;
+    }
+    audioWarning(session.wantSound && !session.tracks.screenAudio
+      ? 'O áudio isolado depende da versão do Windows. Use Trocar fonte para tentar novamente.'
+      : '');
   };
   $('chooseAgain').onclick = () => { $('soundHelp').close(); dialog.showModal(); };
   window.addEventListener('pagehide',clearPreview);

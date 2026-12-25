@@ -3,18 +3,18 @@ Unicode true
 !include "x64.nsh"
 !include "WinVer.nsh"
 !include "LogicLib.nsh"
-!define VERSION "0.9.0"
+!define VERSION "0.9.1"
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SkyLightWindows"
 !define WVKEY "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !ifndef BINDIR
   !define BINDIR "target\x86_64-pc-windows-gnu\release"
 !endif
 Name "SkyLight"
-OutFile "SkyLight-0.9.0-Windows-x64.exe"
+OutFile "SkyLight-0.9.1-Windows-x64.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\SkyLight"
 SetCompressor /SOLID lzma
-VIProductVersion "0.9.0.0"
+VIProductVersion "0.9.1.0"
 VIAddVersionKey "FileDescription" "Instalar SkyLight para Windows"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductName" "SkyLight"
