@@ -1,4 +1,4 @@
-# SkyLight P2P 0.8.1
+# SkyLight P2P 0.8.2
 
 [Plano de melhorias e testes práticos](MELHORIAS.md)
 
@@ -36,7 +36,9 @@ O Supabase recebe um identificador derivado da chave e do modo de rede e os dado
 
 ## Instalação e chamadas
 
-Abra [SkyLight](https://superb-croissant-2636e0.netlify.app) e use **Instalar**. A versão instalável é um aplicativo web progressivo (PWA). O sistema abre uma janela própria usando o motor de navegação já instalado. No Chrome ou Edge para computador e Android, use o comando de instalação. No Safari do iPhone e iPad, escolha Compartilhar → Adicionar à Tela de Início. No Safari para macOS use Arquivo → Adicionar ao Dock. O aplicativo pode ser desinstalado pelo sistema ou pelo navegador.
+Abra [SkyLight](https://superb-croissant-2636e0.netlify.app) e use **Instalar**. Em um PC com Windows 10 ou 11 de 64 bits, **Baixar para Windows** oferece o [aplicativo nativo em beta](desktop/README.md). A versão 0.9.1 requer o WebView2 e ainda não tem assinatura digital. Feche o SkyLight antes de atualizar. O download do instalador é opcional e fica fora do cache offline.
+
+A opção **Instalar pelo navegador** é um aplicativo web progressivo (PWA). O sistema abre uma janela própria usando o motor de navegação já instalado. No Chrome ou Edge para computador e Android, use o comando de instalação. No Safari do iPhone e iPad, escolha Compartilhar → Adicionar à Tela de Início. No Safari para macOS use Arquivo → Adicionar ao Dock. O aplicativo pode ser desinstalado pelo sistema ou pelo navegador.
 
 Após a primeira carga online, a interface pode abrir offline. O cache guarda somente arquivos estáticos da interface. Convites precisam de internet. O anfitrião pode abrir a lista de participantes, escolher **Remover** e confirmar. O participante desconectado precisa de outro convite.
 
@@ -44,7 +46,7 @@ Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cad
 
 As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização das chamadas pelo canal de dados. O áudio e o vídeo trafegam entre os pares com mídia ativa. Participantes na mesma chamada podem conhecer os endereços de rede uns dos outros. O consumo de banda e processamento aumenta com o número de pessoas transmitindo. Quem entra em uma chamada em curso pode receber as transmissões ativas.
 
-## Controles da versão 0.8.1
+## Controles da chamada
 
 - **Falar / Silenciar** liga ou desliga seu microfone. O atalho **Alt+M** funciona com o SkyLight em foco, inclusive na transmissão ampliada, fora dos campos de texto. O microfone riscado em vermelho indica que a pessoa está com a entrada desligada. A borda verde identifica participantes da chamada mesmo em silêncio.
 - A **seta ao lado de Falar ou Silenciar** abre a escolha do microfone. Se os nomes estiverem ocultos, permita um acesso breve para listar as entradas. Essa amostra termina imediatamente e não é transmitida. Selecione o headset ou microfone dedicado e clique em **Usar microfone**. A troca mantém o estado de silêncio. Durante a fala, a entrada antiga só é liberada depois que a nova abre. O identificador fica salvo localmente. Se o navegador mudar o identificador ou o aparelho for desconectado, escolha a entrada novamente ou volte ao padrão.
@@ -64,7 +66,7 @@ As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização da
 
 O app consulta a API Media Capabilities no início da primeira chamada da página. Se houver uma opção fluida e eficiente, ele prioriza esse codec para a tela e mantém as alternativas do WebRTC. O navegador e o driver decidem se usam hardware. A informação de eficiência energética não comprova uso da GPU. No Chrome, consulte também `chrome://gpu` e `chrome://webrtc-internals`. O primeiro mostra capacidades gerais e o segundo oferece estatísticas da conexão ativa.
 
-Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.8.1 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
+Para usar todas as correções, atualize o anfitrião e os convidados para a versão Web 0.8.2 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. No app para Windows, use **Tenho um link** para entrar com o convite recebido.
 
 ## Consumo e privacidade
 

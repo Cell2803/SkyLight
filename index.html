@@ -316,7 +316,18 @@
         color: #072037;
         font-weight: 700;
       }
-      .primary:hover:enabled {
+      #downloadWindows {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        border-radius: 11px;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      #windowsInstall small { display:block; margin-top:8px; color:var(--muted); }
+      #windowsInstall:not([hidden]) ~ .otherDevices { display:none; }
+      #downloadWindows:hover, .primary:hover:enabled {
         background: #a6e4ff;
         color: #061f3a;
       }
@@ -1214,19 +1225,30 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> <span id="networkInfo">Conexão direta via WebRTC</span></span
-      ><span>SkyLight P2P · v0.8.1</span>
+      ><span>SkyLight P2P · v0.8.2</span>
     </footer>
     <dialog id="installHelp" aria-labelledby="installTitle">
       <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
         <button class="iconOnly close" aria-label="Fechar instalação"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
-      <p>Abra a conversa em uma janela própria, direto do ícone do SkyLight.</p>
-      <button class="primary wide" id="promptInstall" hidden>Instalar neste dispositivo</button>
-      <h3>iPhone e iPad</h3>
-      <p>No Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”. Se aparecer “Abrir como App da Web”, mantenha a opção ativada. Toque em Adicionar.</p>
-      <h3>Android</h3>
-      <p>No Chrome, abra o menu ⋮ e escolha “Adicionar à tela inicial” e “Instalar”.</p>
-      <h3>Computador</h3>
+      <section id="windowsInstall" hidden>
+        <h3>Windows 10 e 11 · 64 bits</h3>
+        <p>Compartilhe o som do computador sem repetir as vozes da chamada em versões compatíveis do Windows.</p>
+        <a id="downloadWindows" class="primary wide" href="/downloads/SkyLight-0.9.1-Windows-x64.exe" download>
+          <svg class="icon" aria-hidden="true"><use href="#i-install" /></svg> Baixar para Windows
+        </a>
+        <small>Beta 0.9.1 · 5,4 MiB · Instalador sem assinatura digital</small>
+      </section>
+      <h3>Aplicativo da Web</h3>
+      <p>Abra o SkyLight pelo ícone em uma janela própria.</p>
+      <button class="primary wide" id="promptInstall" hidden>Instalar pelo navegador</button>
+      <div class="otherDevices">
+        <h3>iPhone e iPad</h3>
+        <p>No Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”. Se aparecer “Abrir como App da Web”, mantenha a opção ativada. Toque em Adicionar.</p>
+        <h3>Android</h3>
+        <p>No Chrome, abra o menu ⋮ e escolha “Adicionar à tela inicial” e “Instalar”.</p>
+        <h3>Computador</h3>
+      </div>
       <p>No Chrome ou Edge, use o ícone de instalação na barra de endereços ou a opção de instalar no menu do navegador. No Safari do Mac, use Arquivo → Adicionar ao Dock.</p>
       <p>A interface abre offline após a instalação. Os convites precisam de internet. O histórico continua temporário.</p>
     </dialog>

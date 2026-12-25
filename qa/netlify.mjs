@@ -1,11 +1,12 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
 import {securityHeaders} from './headers.mjs';
-import {files,matchesAsset} from './files.mjs';
+import {createHash} from 'node:crypto';
+import {siteFiles as files,installer,installerHash,matchesAsset} from './files.mjs';
 
 const site = 'https://superb-croissant-2636e0.netlify.app';
 const siteId = '8f8fd6da-a786-4d08-b351-4dbdbcfb200b';
@@ -15,13 +16,17 @@ const action = process.argv[2];
 assert(['package','publish','verify'].includes(action), 'Escolha package, publish ou verify');
 const assets = Object.entries(files).map(([path]) => [path,readFileSync(path)]);
 const headers = securityHeaders(assets[0][1]);
+const binary = assets.find(([name]) => name === installer)[1];
+assert.equal(createHash('sha256').update(binary).digest('hex'),installerHash,'Instalador diferente do validado');
 
 function pack() {
   const dir = mkdtempSync(join(tmpdir(), 'skylight-'));
   try {
+    mkdirSync(join(dir,'downloads'));
     for (const [path,bytes] of assets) writeFileSync(join(dir,path),bytes);
     const rules = Object.entries(headers).map(([k,v]) => '  '+k+': '+v);
-    writeFileSync(join(dir,'_headers'), ['/*', ...rules, '/sw.js','  Cache-Control: no-cache',''].join('\n'));
+    writeFileSync(join(dir,'_headers'), ['/*', ...rules, '/sw.js','  Cache-Control: no-cache',
+      '/'+installer,'  Content-Disposition: attachment','  Content-Type: application/octet-stream',''].join('\n'));
     execFileSync('zip',['-X','-q','site.zip',...Object.keys(files),'_headers'],{cwd:dir});
     return readFileSync(join(dir,'site.zip'));
   } finally {

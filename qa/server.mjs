@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {securityHeaders} from './headers.mjs';
-import {files} from './files.mjs';
+import {siteFiles as files} from './files.mjs';
 
 const assets = new Map();
 for (const path of Object.keys(files)) assets.set(path, await readFile(new URL('../' + path, import.meta.url)));

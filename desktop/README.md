@@ -1,6 +1,8 @@
-# SkyLight para Windows 0.9.1 • teste local
+# SkyLight para Windows 0.9.1 • beta
 
-O usuário pediu validação no próprio PC antes de publicar. Manter a versão Web, o botão Instalar e a main como estão até a confirmação. Esta compilação x64 usa Tauri 2, WebView2 e a interface compartilhada da Web. O aplicativo não instala serviços, adaptadores ou regras de firewall. O perfil do WebView2 é separado do perfil da PWA.
+O teste manual da versão 0.9.1 no Windows 10 confirmou que a transmissão voltou a funcionar após a correção do encerramento ao clicar em **Transmitir**. Esse teste não mede a taxa de quadros nem valida todas as versões do Windows. Esta compilação x64 usa Tauri 2, WebView2 e a interface compartilhada da Web. O aplicativo não instala serviços, adaptadores ou regras de firewall. O perfil do WebView2 é separado do perfil da PWA.
+
+O instalador em `downloads/` é o arquivo usado no teste. A montagem do site confere seu SHA-256 em `qa/files.mjs`. Só substitua esse arquivo após testar a nova versão no PC e confirmar a publicação.
 
 ## Compilação
 
@@ -32,4 +34,4 @@ A versão 0.9.1 corrige a liberação indevida de memória ao iniciar a captura 
 - O áudio PCM de 48 kHz estéreo só é capturado durante o envio selecionado. A fila do Rust é limitada a quatro blocos e a do AudioWorklet a 120 ms. Sem o consumidor, a captura pode ser encerrada. Ao fechar a chamada, parar a tela ou recarregar a página, o aplicativo sinaliza o encerramento.
 - A Rede SkyLight só funciona quando os dois endpoints Windows a habilitam. As chaves públicas efêmeras são trocadas dentro da sinalização da sala. A conexão direta tem prioridade. Se ela demorar mais de 1,6 s após o pareamento, os dois apps podem tentar o retransmissor padrão da n0 no leste dos EUA, pelo protocolo Iroh. Essa infraestrutura é externa e não tem disponibilidade garantida. A descoberta pública por DNS e o mapeamento automático de portas não são usados.
 - O canal só encaminha o WebRTC daquele par pelo endereço de loopback. Cada par tem seu próprio identificador. O código verifica a identidade do par remoto e o nome ICE do primeiro pedido local. Não cria uma VPN para outros programas. Não há mudança de adaptador ou rota no Windows. O caminho adicional aumenta a latência e pode reduzir a fluidez do vídeo.
-- A conexão assistida foi verificada localmente com pares WebRTC sem candidatos diretos. O teste do retransmissor externo expirou nesta nuvem, onde o proxy recusou o destino. Verificar em dois PCs com redes independentes. Verificar também a captura WASAPI real, o retorno das vozes e a instalação no Windows antes da distribuição.
+- A conexão assistida foi verificada localmente com pares WebRTC sem candidatos diretos. O teste do retransmissor externo expirou nesta nuvem, onde o proxy recusou o destino. Verificar em dois PCs com redes independentes. Em testes adicionais, verificar o áudio recebido pelo convidado e a ausência de retorno das vozes.

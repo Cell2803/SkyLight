@@ -1,5 +1,45 @@
 import {test,expect} from '@playwright/test';
-import {files} from './files.mjs';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {files,installer,installerHash} from './files.mjs';
+
+test('instalador Windows sob demanda, fora do cache offline', async ({page,context})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgentData',{value:{platform:'Windows'}});
+  });
+  const requests=[];
+  page.on('request',r=>{if (r.url().endsWith('.exe')) requests.push(r.url());});
+  await page.goto('/');
+  await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  await page.locator('#install').click();
+  const downloadLink=page.locator('#downloadWindows');
+  await expect(downloadLink).toBeVisible();
+  await expect(downloadLink).toHaveAttribute('href','/'+installer);
+  expect(requests).toHaveLength(0);
+  const [download]=await Promise.all([page.waitForEvent('download'),downloadLink.click()]);
+  expect(download.suggestedFilename()).toBe(installer.split('/').pop());
+  const bytes=await readFile(await download.path());
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(installerHash);
+  expect(await page.evaluate(async path=>!!await caches.match(path), '/'+installer)).toBe(false);
+  try {
+    await context.setOffline(true);
+    await expect(downloadLink).toBeHidden();
+  } finally {await context.setOffline(false);}
+  await expect(downloadLink).toBeVisible();
+});
+
+test('instalação móvel mantém as instruções sem oferecer executável Windows', async ({page})=>{
+  await page.setViewportSize({width:360,height:720});
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgentData',{value:{platform:'Android'}});
+  });
+  await page.goto('/');
+  await page.locator('#install').click();
+  await expect(page.locator('#downloadWindows')).toBeHidden();
+  for(const platform of ['Android','iPhone e iPad']) {
+    await expect(page.getByRole('heading',{name:platform})).toBeVisible();
+  }
+});
 
 test('instalação, abertura offline e privacidade dos dados da sala',async ({page,context}) => {
   const errors=[];

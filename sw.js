@@ -1,5 +1,5 @@
 // A atualização espera as janelas antigas fecharem para não interromper chamadas.
-const version = 'skylight-shell-0.8.1-1';
+const version = 'skylight-shell-0.8.2-1';
 const assets = ['/', '/media.css', '/room.js', '/call.js', '/install.js', '/manifest.webmanifest',
   '/icon-180.png', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', event => {

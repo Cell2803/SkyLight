@@ -1,5 +1,8 @@
 import {createHash} from 'node:crypto';
 
+// Downloads stay out of the PWA shell and the native WebView2 bundle.
+export const installer = 'downloads/SkyLight-0.9.1-Windows-x64.exe';
+export const installerHash = 'ee288817a3eb4f2227b612934256987c508913ae2d805014c4c6419d7a307a4d';
 export const files = {
   'index.html': 'text/html; charset=utf-8',
   'media.css': 'text/css',
@@ -12,6 +15,8 @@ export const files = {
   'icon-192.png': 'image/png',
   'icon-512.png': 'image/png',
 };
+
+export const siteFiles = {...files, [installer]:'application/octet-stream'};
 
 // Netlify can prepend a hosting comment to the Brotli variant of the HTML.
 // Pin the exact reviewed comment. All executable content must match byte for byte.

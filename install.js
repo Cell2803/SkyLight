@@ -1,6 +1,8 @@
 'use strict';
 
 let installPrompt;
+const windowsPC = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform) ||
+  /Windows NT/i.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)');
 function refreshInstall() {
   $('install').hidden = standalone.matches || !!navigator.standalone || location.protocol === 'file:';
@@ -32,6 +34,7 @@ $('promptInstall').onclick = async () => {
 };
 function networkStatus() {
   $('offline').hidden = navigator.onLine;
+  $('windowsInstall').hidden = !windowsPC || !navigator.onLine;
 }
 window.addEventListener('offline', networkStatus);
 window.addEventListener('online', networkStatus);
