@@ -31,7 +31,7 @@ jobs:
           if ($app.ExitCode -ne 0) { throw "Falha na inicialização $($app.ExitCode)" }
       - name: Testar o transporte local
         run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
-        if: always()
+        if: success()
       - name: Verificar retransmissão com dois pares de teste
         run: cargo test --manifest-path desktop/Cargo.toml --locked --lib online_pair -- --ignored
-        if: always()
+        if: success()
