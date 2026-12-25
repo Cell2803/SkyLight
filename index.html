@@ -876,6 +876,9 @@
         <symbol id="i-mic" viewBox="0 0 24 24">
           <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>
         </symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/>
+        </symbol>
         <symbol id="i-camera" viewBox="0 0 24 24">
           <rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/>
         </symbol>
@@ -918,7 +921,10 @@
           <p id="instructions">Converse por texto, voz e vídeo. Convide pelo link.</p>
         </div>
         <div id="identity">
-          <label for="nick">Seu apelido</label>
+          <div class="row" id="profileRow">
+            <label for="nick">Seu apelido</label>
+            <button id="photoBefore" class="quiet" hidden>Adicionar foto</button>
+          </div>
           <div class="field">
             <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg
             ><input id="nick" maxlength="40" placeholder="Como quer ser chamado?" autocomplete="nickname" />
@@ -944,6 +950,7 @@
             <div><strong id="myName"></strong><small id="myRole"></small></div>
           </div>
         </div>
+        <button id="photoEdit" class="quiet" hidden>Alterar foto</button>
         <p id="vpnHint" class="notice" hidden>Conecte os PCs à mesma rede no Radmin VPN para Windows antes de continuar.</p>
         <div id="choices">
           <button id="host" class="primary wide">
@@ -1011,6 +1018,9 @@
           <button id="joinCall" class="secondary" hidden aria-label="Entrar na chamada" title="Entrar com microfone e câmera desligados">
             <svg class="icon" aria-hidden="true"><use href="#i-call" /></svg><span>Chamada</span><b id="callCount"></b>
           </button>
+          <button id="music" class="secondary" aria-label="Música da chamada" title="Música da chamada" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
+          </button>
           <button id="members" class="secondary" aria-label="Ver participantes" aria-haspopup="dialog">
             <svg class="icon" aria-hidden="true"><use href="#i-people" /></svg> <span id="count">0</span>
           </button>
@@ -1020,13 +1030,15 @@
           <button id="listen" class="primary" hidden>Ativar áudio recebido</button>
           <div id="gallery"></div>
           <div id="controls">
-            <button id="mic" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Microfone</span></button>
+            <button id="mic" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/><path class="slash" d="M3 3L21 21"/></svg><span>Microfone</span></button>
+            <button id="muteAll" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-sound"/><path class="slash" d="M3 3L21 21"/></svg><span>Vozes</span></button>
             <button id="camera" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Câmera</span></button>
             <button id="screen" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span>Tela</span></button>
             <button id="hangup" title="Sair da chamada" aria-label="Sair da chamada"><svg class="icon" aria-hidden="true"><use href="#i-call"/></svg><span>Sair</span></button>
           </div>
           <p id="callStatus" role="status"></p>
           <div id="sharing" hidden>
+            <span id="echoNotice" hidden>Vozes silenciadas neste aparelho para evitar retorno. Compartilhe uma guia para ouvir a chamada.</span>
             <span id="shareState" role="status"></span>
             <button id="changeSource" class="quiet" aria-haspopup="dialog">Trocar fonte</button>
             <button id="shareStats" class="quiet" aria-haspopup="dialog">Detalhes</button>
@@ -1178,6 +1190,9 @@
           <button id="latest" class="secondary" hidden>Novas mensagens ↓</button>
         </div>
         <form id="compose">
+          <button type="button" id="attach" class="iconOnly quiet" aria-label="Enviar anexo" title="Enviar anexo" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11l-9 9a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg>
+          </button>
           <input
             id="message"
             aria-label="Mensagem"
@@ -1195,7 +1210,7 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> <span id="networkInfo">Conexão direta via WebRTC</span></span
-      ><span>SkyLight P2P · v0.7.0</span>
+      ><span>SkyLight P2P · v0.8.0</span>
     </footer>
     <dialog id="installHelp" aria-labelledby="installTitle">
       <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
@@ -1234,10 +1249,17 @@
         Para mudar de modo, crie outra sala. A internet é necessária para trocar convites.</p>
       <h3>Voz, vídeo e tela</h3>
       <p>Na conversa, toque no telefone para entrar com o microfone e a câmera desligados. Até seis pessoas
-        podem participar da chamada. Quem entrar poderá ouvir e ver o que você ativar. Em Tela, escolha
-        Vídeo para 720p a 60 fps, Econômico para reduzir o uso de CPU ou Texto para documentos. Para transmitir som,
+        podem participar da chamada. Use Alt+M fora de campos de texto para ligar ou desligar o microfone. Quem entrar poderá ouvir e ver o que você ativar. Em Tela, escolha
+        720p a 60 fps ou 1080p a 30 fps, Econômico para reduzir o uso de CPU ou Texto para documentos. Para transmitir som,
         compartilhe a guia do vídeo e permita o áudio também no navegador. Use Trocar fonte para corrigir uma
-        seleção sem áudio. Toque na imagem para ampliar e controlar o som. Sair da chamada mantém o chat aberto.</p>
+        seleção sem áudio. Um clique amplia a imagem. Use o botão no canto da transmissão ou dê dois cliques para maximizar.
+        Sair da chamada mantém o chat aberto.</p>
+      <p>O contorno verde indica quem está na chamada. O microfone vermelho riscado indica silêncio.
+        Clique no alto-falante de uma pessoa para silenciá-la só para você. Use Vozes para silenciar todos e Ouvir para restaurar.</p>
+      <h3>Foto, anexos e música</h3>
+      <p>Na aba Sala, use Alterar foto. A miniatura fica guardada no dispositivo até você removê-la.
+        Use o clipe na conversa para enviar um anexo. Baixe apenas arquivos de pessoas em quem você confia.
+        O anfitrião pode abrir a nota musical durante a chamada para compartilhar uma fila de links ou tocar arquivos próprios.</p>
       <h3>Privacidade e conexão</h3>
       <p>
         O anfitrião deve ficar online. Ele recebe e distribui as mensagens e os apelidos pelo WebRTC. Novos
@@ -1255,17 +1277,22 @@
         <button class="iconOnly close" aria-label="Cancelar compartilhamento"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
       </div>
       <fieldset>
-        <legend>O que você vai mostrar?</legend>
+        <legend>Qualidade desejada</legend>
+        <div class="qualityGrid">
         <label><input id="videoMode" type="radio" name="shareMode" checked />
-          <span>Vídeo <small>Meta de 720p a 60 fps</small></span></label>
+          <span>720p · 60 fps <small>Vídeos e jogos</small></span></label>
+        <label><input id="fullHD" type="radio" name="shareMode" />
+          <span>1080p · 30 fps <small>Mais detalhes</small></span></label>
         <label><input id="compactMode" type="radio" name="shareMode" />
-          <span>Econômico <small>540p a 24 fps para reduzir o uso de CPU</small></span></label>
+          <span>Econômico <small>540p · 24 fps</small></span></label>
         <label><input id="textMode" type="radio" name="shareMode" />
-          <span>Texto <small>Mais detalhes e menor consumo</small></span></label>
+          <span>Texto <small>Documentos e leitura</small></span></label>
+        </div>
       </fieldset>
       <label><input type="checkbox" id="includeAudio" checked /> Incluir áudio da tela</label>
-      <p>Selecione a guia do vídeo e marque <strong>Compartilhar áudio da guia</strong> no navegador.
-        O áudio do sistema pode incluir notificações e vozes da chamada.</p>
+      <label><input type="checkbox" id="avoidEcho" checked /> Evitar retorno das vozes</label>
+      <p>Na tela inteira, se o navegador não separar as vozes, o app silencia a chamada para você durante o compartilhamento.</p>
+      <p>Para ouvir a chamada e transmitir um vídeo com som, selecione a guia e marque <strong>Compartilhar áudio da guia</strong>.</p>
       <button id="startScreen" class="primary wide">Escolher o que compartilhar</button>
     </dialog>
     <dialog id="soundHelp" aria-labelledby="soundTitle">
@@ -1287,9 +1314,55 @@
       <button id="refreshStats" class="secondary wide">Atualizar dados</button>
     </dialog>
     <dialog id="focusDialog" aria-labelledby="focusTitle">
-      <div class="row"><h2 id="focusTitle"></h2><button class="iconOnly close" aria-label="Fechar ampliação"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button></div>
+      <div id="viewer">
+      <div class="row"><h2 id="focusTitle"></h2>
+        <button id="maximize" class="secondary" aria-pressed="false">Maximizar</button><button class="iconOnly close" aria-label="Fechar ampliação"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button></div>
       <video id="focusVideo" autoplay muted playsinline></video>
       <button id="focusSound" class="secondary wide" hidden>Ativar som da tela</button>
+      </div>
+    </dialog>
+    <dialog id="attachments" aria-labelledby="attachTitle">
+      <div class="row"><h2 id="attachTitle">Enviar para a sala</h2>
+        <button class="iconOnly close" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="attachOptions">
+        <button id="sendFile" class="secondary"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5"/></svg>Arquivo</button>
+        <button id="sendPhoto" class="secondary"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="9" r="2"/><path d="M3 17l5-4 4 3 5-6 5 7"/></svg>Foto</button>
+        <button id="sendVideo" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Vídeo</button>
+      </div>
+      <p>Até 32 MB por arquivo. Os presentes poderão baixar os 24 anexos mais recentes enquanto estiverem no chat e você continuar na sala. Mantenha o app aberto até a transferência terminar.</p>
+      <input type="file" id="filePicker" hidden />
+    </dialog>
+    <dialog id="musicDialog" aria-labelledby="musicTitle">
+      <div class="row"><h2 id="musicTitle">Música da chamada</h2>
+        <button class="iconOnly close" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p id="musicStatus" role="status"></p>
+      <ol id="queue"></ol>
+      <div id="musicOwner">
+        <div class="row">
+          <button id="playMusic" class="primary">Reproduzir</button>
+          <button id="nextMusic" class="secondary">Próxima</button>
+          <button id="clearMusic" class="quiet">Limpar</button>
+        </div>
+        <label for="songLink">YouTube, Spotify, SoundCloud ou Apple Music</label>
+        <div class="field"><input type="url" id="songLink" placeholder="Cole o link oficial" autocomplete="off" maxlength="512" />
+          <button class="quiet" id="addLink">Adicionar</button></div>
+        <button id="addLocal" class="secondary wide">Adicionar áudio do dispositivo</button>
+        <input type="file" id="songFile" accept="audio/*" multiple hidden />
+        <p>Use arquivos que você tem autorização para compartilhar. Os participantes verão os nomes e ouvirão o áudio pela chamada.</p>
+      </div>
+      <button id="muteMusic" class="secondary wide" hidden>Silenciar música para mim</button>
+      <p>Os links abrem no serviço de origem. Cada pessoa controla a reprodução na própria conta.</p>
+      <p id="musicError" role="status"></p>
+    </dialog>
+    <dialog id="photoDialog" aria-labelledby="photoTitle">
+      <div class="row"><h2 id="photoTitle">Foto de perfil</h2>
+        <button class="iconOnly close" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <img id="photoPreview" alt="Sua foto atual" hidden />
+      <p>A miniatura fica salva neste dispositivo e aparece para todos nas salas em que você entrar. Você pode removê-la a qualquer momento.</p>
+      <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden />
+      <button class="primary wide" id="pickPhoto">Escolher foto</button>
+      <button class="quiet wide" id="deletePhoto">Remover foto</button>
+      <p id="photoError" role="status"></p>
     </dialog>
     <dialog id="roster" aria-labelledby="rosterTitle">
       <div class="row">
@@ -1325,7 +1398,7 @@
         enc = new TextEncoder(),
         dec = new TextDecoder();
       // Text chat can start before the optional media script arrives.
-      let calls = null;
+      let calls = null, roomTools = null;
       let pairingToken = null,
         pollTimer = null,
         deadline = 0;
@@ -1579,6 +1652,7 @@
         if (!p || p.closed) return;
         if ($('removeDialog').open && $('removeDialog').dataset.id === p.id) $('removeDialog').close();
         p.closed = true;
+        roomTools?.disconnect(p);
         clearTimeout(p.connectionTimer);
         clearTimeout(p.helloTimer);
         clearTimeout(p.recoveryTimer);
@@ -1587,7 +1661,10 @@
           p.pc.close();
         } catch {}
         peers.delete(p.id);
-        if (hostPeer === p) calls?.leaveCall(false);
+        if (hostPeer === p) {
+          calls?.leaveCall(false);
+          calls?.resetMusic();
+        }
         if (pending === p) {
           pending = null;
           clearInvite();
@@ -1646,7 +1723,7 @@
         $('toast').hidden = false;
         toastTimer = setTimeout(() => ($('toast').hidden = true), 2600);
       }
-      function avatar(name) {
+      function avatar(name, id) {
         const el = document.createElement('span');
         el.className = 'avatar';
         el.setAttribute('aria-hidden', 'true');
@@ -1654,15 +1731,17 @@
         const hue = [195, 162, 252, 33, 329, 213][(name.codePointAt(0) || 0) % 6];
         el.style.backgroundColor = 'hsl(' + hue + ' 45% 23%)';
         el.style.color = 'hsl(' + hue + ' 95% 82%)';
+        if (id) roomTools?.decorate(el, id);
         return el;
       }
       function renderRoster() {
+        roomTools?.prune();
         $('count').textContent = roster.length;
         $('noMembers').hidden = roster.length > 0;
         $('membersList').replaceChildren(
           ...roster.map((member, i) => {
             const item = document.createElement('li');
-            item.className = 'profile';
+            item.className = member.call ? 'profile inCall' : 'profile';
             const label = document.createElement('div');
             const name = document.createElement('strong');
             const role = document.createElement('small');
@@ -1670,7 +1749,7 @@
             const self = member.id === (mode === 'host' ? 'host' : hostPeer?.id);
             role.textContent = (i === 0 ? 'Anfitrião' : 'Convidado') + (self ? ' · Você' : '') + (member.call ? ' · Em chamada' : '');
             label.append(name, role);
-            item.append(avatar(member.name), label);
+            item.append(avatar(member.name, member.id), label);
             if (mode === 'host' && !self) {
               const remove = document.createElement('button');
               remove.className = 'removeGuest';
@@ -1751,6 +1830,7 @@
         $('hostControls').hidden = !host;
         $('tabs').hidden = $('pair').hidden = $('stop').hidden = $('summary').hidden = !mode;
         $('identity').hidden = !!mode;
+        roomTools?.refresh(active);
         $('creation').hidden = $('choices').hidden = !!mode || entering;
         $('guestControls').hidden = guest ? !!hostPeer || busy : host || !entering;
         $('pasteLink').hidden = !!secret;
@@ -1764,7 +1844,7 @@
           ? networkLabel() + ' · Informe seu apelido e confirme a entrada.'
           : 'Cole o link que você recebeu do anfitrião.';
         $('stop').lastChild.textContent = guest ? ' Sair da sala' : ' Encerrar sessão';
-        $('empty').hidden = history.length > 0;
+        $('empty').hidden = $('history').childElementCount > 0;
         $('emptyTitle').textContent = active
           ? 'Diga olá!'
           : guest
@@ -1789,11 +1869,20 @@
         if (log.scrollHeight - log.scrollTop - log.clientHeight < 32) $('latest').hidden = true;
       };
       const chatTime = new Intl.DateTimeFormat('pt-BR', {hour: '2-digit', minute: '2-digit'});
-      function render(m) {
+      // Coalesce scroll measurements when a room sends a burst of messages.
+      let followFrame = 0;
+      function followMessages() {
+        if (followFrame) return;
+        followFrame = requestAnimationFrame(() => {
+          followFrame = 0;
+          scrollToLatest();
+        });
+      }
+      function render(m, extra) {
         $('empty').hidden = true;
         const log = $('history');
         const self = m.sender && m.sender === (mode === 'host' ? 'host' : hostPeer?.id);
-        const follow = self || log.scrollHeight - log.scrollTop - log.clientHeight < 56;
+        const follow = followFrame || self || log.scrollHeight - log.scrollTop - log.clientHeight < 56;
         const el = document.createElement('div');
         el.className = 'msg';
         const content = document.createElement('div'),
@@ -1810,10 +1899,14 @@
         const body = document.createElement('p');
         body.textContent = m.body;
         content.append(time, body);
-        el.append(avatar(m.nick), content);
+        if (extra) content.append(extra);
+        el.append(avatar(m.nick, m.sender), content);
         log.append(el);
-        while (log.children.length > MAXH) log.firstElementChild.remove();
-        if (follow) scrollToLatest();
+        while (log.children.length > MAXH) {
+          roomTools?.evict(log.firstElementChild);
+          log.firstElementChild.remove();
+        }
+        if (follow) followMessages();
         else $('latest').hidden = false;
         if (!self && mobile.matches && document.body.dataset.tab === 'room') {
           $('unread').textContent = ++unread;
@@ -1842,6 +1935,7 @@
       }
       function bind(p, dc) {
         p.dc = dc;
+        dc.binaryType = 'arraybuffer';
         const earlyMessages = [];
         let lastAttempt = -1;
         // Repetimos apenas o sinal de entrada enquanto não houver confirmação.
@@ -1871,6 +1965,7 @@
           p.ready = true;
           clearTimeout(p.connectionTimer);
           syncRoster();
+          roomTools?.welcome(p);
           for (const m of history.slice(-RECENT)) sendWire(p, { type: 'message', message: m });
           status('Conexão estabelecida · ' + networkLabel(), true);
           refresh();
@@ -1893,9 +1988,11 @@
           if (!p.closed) status('Erro no canal de dados.');
         };
         dc.onmessage = (e) => {
+          if (!p.closed && p.ready && e.data instanceof ArrayBuffer) return roomTools?.binary(p,e.data);
           if (p.closed || typeof e.data !== 'string' || e.data.length > MAXWIRE) return;
           try {
             const x = JSON.parse(e.data);
+            if (p.ready && roomTools?.receive(p, x)) return;
             if (p.ready && calls?.handleCallPacket(p, x)) return;
             if (mode === 'host') {
               const attempt = x.attempt ?? 0;
@@ -1939,6 +2036,7 @@
                 clearTimeout(p.connectionTimer);
                 clearTimeout(p.helloTimer);
                 // Uma nova entrada recebe uma cópia atual do histórico da sala.
+                roomTools?.welcome(p);
                 history = [];
                 $('history').replaceChildren();
                 $('message').value = '';
@@ -2019,7 +2117,7 @@
       }
       function showMode(m) {
         mode = m;
-        const badge = avatar(nick);
+        const badge = avatar(nick, 'self');
         badge.id = 'myAvatar';
         $('myAvatar').replaceWith(badge);
         $('myName').textContent = nick;
@@ -2260,6 +2358,8 @@
       }
       function reset() {
         calls?.leaveCall(false);
+        calls?.resetMusic();
+        roomTools?.reset();
         clearInvite();
         for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
         epoch++;
@@ -2274,6 +2374,8 @@
         peers.clear();
         pending = hostPeer = null;
         history = [];
+        cancelAnimationFrame(followFrame);
+        followFrame = 0;
         sequence = 0;
         room = '';
         $('history').textContent = '';
@@ -2349,6 +2451,7 @@
       readInvite();
       window.addEventListener('load', () => { if (!calls) refresh(); }, {once: true});
     </script>
+    <script src="./room.js" defer></script>
     <script src="./call.js" defer></script>
     <script src="./install.js" defer></script>
   </body>

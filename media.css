@@ -187,3 +187,84 @@
   #gallery .tile { height: 70px; }
   #gallery .tile .avatar { height: 28px; width: 28px; }
 }
+
+#focusTitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#viewer .row { gap: 6px; }
+#maximize { padding: 0 12px; font-size: 14px; }
+#viewer:fullscreen, #viewer.expanded {
+  position: fixed; inset: 0; background: #050a14; color: var(--text);
+  display: flex; flex-direction: column; padding: 6px 12px; z-index: 1;
+}
+#focusDialog #viewer:is(:fullscreen,.expanded) #focusVideo {
+  min-height: 0; flex: 1; max-height: none; object-fit: contain;
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  #controls button, .networks label, #gallery .tile {
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  }
+}
+@media (prefers-reduced-motion:reduce) { button { transition: none; } }
+
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#profileRow { margin: 10px 0 4px; }
+#profileRow label { margin: 0; }
+#photoBefore, #photoEdit { min-height: 32px; color: var(--accent); padding: 0 4px; font-size: 13px; }
+#photoEdit { align-self: start; margin-top: 4px; }
+#photoPreview { display: block; margin: 12px auto; width: 86px; border-radius: 50%; }
+#photoError { color: var(--danger); }
+
+#gallery .tile:not(.presenting) { border: 2px solid #42db93; }
+.profile.inCall .avatar { outline: 2px solid #42db93; outline-offset: 2px; }
+#echoNotice { color: #ffd299; width: 100%; text-align: center; }
+
+#mic[aria-pressed=false] svg, .micOff { color: #ff667a; }
+#mic[aria-pressed=true] .slash { display: none; }
+.slash { stroke-width: 3; }
+.tile .micOff { position: absolute; top: 6px; left: 6px; width: 28px; height: 28px; padding: 4px; background: #101829ed; border-radius: 50%; }
+
+#gallery .tile { border-style: solid; border-width: 1px; }
+.tile .openTile { width: 100%; height: 100%; background: transparent; opacity: 1; border-radius: 10px; }
+.openTile:focus-visible { outline-offset: -4px; }
+.tile .expandTile, .tile .voiceToggle {
+  position: absolute; right: 5px; top: 5px; border-radius: 50%; color: white;
+  background: #071124e6; width: 36px; height: 36px; min-height: 36px; padding: 0;
+}
+.voiceToggle[aria-pressed=false] .slash { display: none; }
+.tile .voiceToggle[aria-pressed=true] { color: #ff8592; }
+
+#muteAll[aria-pressed=false] .slash { display: none; }
+#controls #muteAll[aria-pressed=true] { color: #ff9ea7; border-color: #743747; background: #492333; }
+@media(max-width:1150px) {
+  #controls { gap: 4px; }
+  #controls button { width: min(74px,19%); flex-direction: column; padding: 4px 0; gap: 2px; font-size: clamp(10px,2.7vw,12px); }
+}
+
+#compose:has(#attach:not([hidden])) { padding-left: 5px; gap: 5px; }
+#attach { flex: none; width: 34px; min-height: 36px; padding: 0; color: var(--accent); }
+.attachOptions { display: flex; gap: 8px; margin: 15px 0; }
+.attachOptions button { flex: 1; flex-direction: column; padding: 12px 2px; gap: 6px; }
+.attachment { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.attachment button { color: var(--accent); font-size: 13px; min-height: 34px; padding: 0 8px; }
+.msg > div { min-width: 0; }
+
+#music { padding: 0 9px; min-height: 36px; color: var(--accent); }
+#music.playing { border-color: var(--mint); color: var(--mint); }
+#queue { margin: 10px 0 14px; padding-left: 24px; max-height: 23vh; overflow: auto; }
+#queue li { overflow-wrap: anywhere; font-size: 14px; margin: 5px 0; }
+#queue a { color: var(--accent); }
+#musicOwner .row { flex-wrap: wrap; gap: 5px; }
+#musicOwner .row button { padding: 0 8px; }
+#musicError { color: #ffd299; }
+#musicStatus { color: var(--mint); }
+
+.qualityGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 8px; }
+#screenOptions .qualityGrid label { gap: 7px; padding: 10px 7px; }
+@media(max-width:460px) {
+  #screenOptions { padding: 14px; max-height: 94dvh; }
+  #screenOptions h2 { font-size: 17px; }
+  #screenOptions .qualityGrid label { font-size: 13px; padding: 7px 4px; gap: 4px; }
+  #screenOptions .qualityGrid small { font-size: 11px; }
+  #screenOptions input { width: 15px; height: 15px; }
+}

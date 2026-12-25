@@ -480,3 +480,138 @@ test('chamada em grupo, compartilhamento, troca de link e remoção', async ({br
     }
   }
 });
+
+test('13 anexos sob demanda, controles locais e foto ao vivo entre três participantes',async({browser})=>{
+  const f=fixture(),clients=[];
+  try{
+    for(let i=0;i<3;i++)clients.push(await client(browser,f));
+    const [h,a,b]=clients.map(c=>c.page);
+    const errors=[];
+    for(const p of [h,a,b]) p.on('pageerror',e=>errors.push(e.message));
+    await configure(h,'Lua','QA '+randomUUID());
+    await configure(a,'Sol');
+    await configure(b,'Mar');
+    await join(a,await invite(h,true));
+    await join(b,await invite(h));
+    for(const p of [h,a,b])await p.click('#joinCall');
+    await h.click('#screen');
+    await h.click('#startScreen');
+    await expect(a.locator('.presenting video')).toBeVisible();
+    await a.click('#mic');
+    await h.click('#mic');
+    await expect(b.locator('audio')).toHaveCount(3,{timeout:18000});
+    await b.locator('.voiceToggle').first().click();
+    const states=p=>p.evaluate(()=>[links.get('host').audio.mic.muted,links.get('host').audio.screenAudio.muted]);
+    expect(await states(b)).toEqual([true,false]);
+    expect(await states(a)).toEqual([false,false]);
+    await b.click('#muteAll');
+    expect(await b.evaluate(()=>[...links.values()].every(l=>l.audio.mic.muted))).toBe(true);
+    await b.click('#muteAll');
+    expect(await states(b)).toEqual([true,false]);
+    await h.click('#photoEdit');
+    await h.setInputFiles('#photoFile','icon-192.png');
+    for(const p of [a,b])await expect(p.locator('.avatar[data-member=host] img').first()).toBeAttached();
+    await a.setViewportSize({width:390,height:844});
+    const video=Buffer.from(await h.evaluate(async()=>{
+      const rec=new MediaRecorder(new MediaStream([localCall.tracks.screen]));
+      const blob=new Promise(resolve=>rec.ondataavailable=e=>resolve(e.data));
+      rec.start();
+      await new Promise(r=>setTimeout(r,350));
+      rec.stop();
+      return [...new Uint8Array(await (await blob).arrayBuffer())];
+    }));
+    async function share(p,key,name,mimeType,buffer){
+      await p.click('#attach');
+      const pick=p.waitForEvent('filechooser');
+      await p.click('#'+key);
+      await (await pick).setFiles({name,mimeType,buffer});
+    }
+    for(const [source,target,key,name,mime,data] of [
+      [h,a,'sendPhoto','foto.png','image/png',readFileSync('icon-192.png')],
+      [a,b,'sendVideo','tela.webm','video/webm',video],
+      [b,h,'sendFile','dados.bin','application/octet-stream',Buffer.alloc(256001,77)],
+    ]){
+      await share(source,key,name,mime,data);
+      const received=target.waitForEvent('download',{timeout:12000});
+      await target.locator('.msg').filter({hasText:name}).getByRole('button',{name:'Baixar'}).click();
+      const download=await received;
+      expect(download.suggestedFilename()).toBe(name);
+      expect(readFileSync(await download.path()).equals(data)).toBe(true);
+    }
+    await share(h,'sendFile','cancelar.bin','application/octet-stream',Buffer.alloc(4000000,1));
+    const button=a.locator('.attachment button').last();
+    await expect(a.locator('#history')).toContainText('cancelar.bin');
+    await button.evaluate(el=>{el.click();el.click()});
+    await expect(a.locator('.attachment').last()).toContainText('interrompida');
+    await expect(h.locator('.attachment button').last()).toHaveText('Retirar');
+    await h.locator('.attachment button').last().click();
+    await expect(a.locator('.attachment').last()).toContainText('indisponível');
+    await send(b,'Conversando após transferência');
+    await expect(a.locator('#history')).toContainText('Conversando após transferência');
+    await share(b,'sendFile','desconectar.bin','application/octet-stream',Buffer.alloc(700000,2));
+    await expect(a.locator('#history')).toContainText('desconectar.bin');
+    await b.evaluate(()=>{
+      // Simula leitura lenta para provocar uma desconexão em meio à transferência.
+      File.prototype.slice=()=>({arrayBuffer:()=>new Promise(()=>{})});
+    });
+    await a.locator('.attachment button').last().click();
+    await expect(b.locator('.attachment button').last()).toHaveText('Cancelar');
+    await b.click('#stop');
+    await expect(a.locator('.attachment').last()).toContainText('indisponível');
+    expect(errors).toEqual([]);
+  }finally{
+    for(const c of clients){await c.page.evaluate(()=>reset()).catch(()=>{});await c.context.close();}
+  }
+});
+
+test('14 fila de links e transmissão de áudio local sem ativar o microfone',async({browser})=>{
+  const f=fixture(), clients=[];
+  try{
+    for(let i=0;i<2;i++)clients.push(await client(browser,f));
+    const [h,g]=clients.map(c=>c.page);
+    await configure(h,'Lua','QA '+randomUUID());
+    await configure(g,'Sol');
+    await join(g,await invite(h,true));
+    for(const p of [h,g]){await p.click('#joinCall');await p.click('#music');}
+    for(const link of ['https://youtu.be/TEST_ONLY_1','https://open.spotify.com/track/test123',
+      'https://soundcloud.com/test/example','https://music.apple.com/br/album/test/123?i=445']){
+      await h.fill('#songLink',link);await h.click('#addLink');
+    }
+    await expect(g.locator('#queue a')).toHaveCount(4);
+    await h.fill('#songLink','https://youtube.com.example.com/watch?v=TEST_ONLY_1');
+    await h.click('#addLink');
+    await expect(h.locator('#musicError')).not.toBeEmpty();
+    await h.click('#clearMusic');
+    await expect(g.locator('#queue li')).toHaveCount(0);
+    // A short recording of the test browser's virtual microphone, never a physical input.
+    const audio=await h.evaluate(async()=>{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const rec=new MediaRecorder(stream);
+      const ready=new Promise(resolve=>rec.ondataavailable=e=>resolve(e.data));
+      rec.start();await new Promise(r=>setTimeout(r,4200));rec.stop();
+      const blob=await ready;
+      stream.getTracks().forEach(t=>t.stop());
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    });
+    await h.setInputFiles('#songFile',{name:'Teste.webm',mimeType:'audio/webm',buffer:Buffer.from(audio)});
+    await h.click('#playMusic');
+    await expect(g.locator('#musicStatus')).toContainText('Tocando');
+    await expect.poll(()=>g.evaluate(async()=>{
+      const l=links.get('host');
+      if (!l?.audio.music) return false;
+      const stats=[...(await l.pc.getStats()).values()];
+      return !l.audio.mic && stats.some(s=>s.type==='inbound-rtp' && s.trackIdentifier===l.tracks.music.id && s.totalAudioEnergy>0);
+    }),{timeout:9000}).toBe(true);
+    await g.click('#muteMusic');
+    expect(await g.evaluate(()=>links.get('host').audio.music.muted)).toBe(true);
+    await h.click('#playMusic');
+    await expect(g.locator('#musicStatus')).toContainText('Na fila');
+    await h.click('#playMusic');
+    await expect(g.locator('#musicStatus')).toContainText('Tocando');
+    await h.click('#clearMusic');
+    await expect.poll(()=>g.evaluate(()=>links.size)).toBe(0);
+    expect(await h.evaluate(()=>!player&&!localCall.tracks.mic&&!localCall.tracks.music)).toBe(true);
+  }finally{
+    for(const c of clients){await c.page.evaluate(()=>reset()).catch(()=>{});await c.context.close();}
+  }
+});

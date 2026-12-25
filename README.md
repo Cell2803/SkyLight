@@ -1,4 +1,4 @@
-# SkyLight P2P 0.7.0
+# SkyLight P2P 0.8.0
 
 [Plano de melhorias e testes práticos](MELHORIAS.md)
 
@@ -44,24 +44,32 @@ Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cad
 
 As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização das chamadas pelo canal de dados. O áudio e o vídeo trafegam entre os pares com mídia ativa. Participantes na mesma chamada podem conhecer os endereços de rede uns dos outros. O consumo de banda e processamento aumenta com o número de pessoas transmitindo. Quem entra em uma chamada em curso pode receber as transmissões ativas.
 
+## Controles da versão 0.8.0
+
+- **Falar / Silenciar** liga ou desliga seu microfone. O atalho **Alt+M** funciona com o SkyLight em foco, inclusive na transmissão ampliada, fora dos campos de texto. O microfone riscado em vermelho indica que a pessoa está com a entrada desligada. A borda verde identifica participantes da chamada mesmo em silêncio.
+- O **alto-falante** de cada pessoa silencia a voz dela somente no seu aparelho. **Vozes** silencia todas as vozes recebidas e **Ouvir** restaura as preferências individuais. O som da tela e a música têm controles próprios.
+- **Alterar foto** na área da sala atualiza o avatar para os participantes durante a conversa e a transmissão. O app cria uma miniatura JPEG de 96 × 96 e salva apenas essa miniatura no armazenamento local. Ela é compartilhada automaticamente nas próximas salas desse navegador ou instalação. Use **Remover foto** para apagar a cópia local. As fotos dos demais participantes ficam na memória da sessão.
+- O **clipe** no chat permite selecionar arquivo, foto ou vídeo de até 32 MB. O remetente oferece o anexo aos presentes. Só quem clicar em **Baixar** recebe o conteúdo. O anfitrião encaminha blocos de até 48 KiB entre convidados e pode ler os dados. O receptor monta um arquivo por vez em memória. É possível cancelar ou retirar um anexo. As ofertas expiram ao sair, ao desaparecerem do histórico ou após outros 24 anexos. Retirar uma oferta não apaga arquivos já baixados. Só abra arquivos de fontes confiáveis.
+- Na chamada, a **nota musical** abre a fila do anfitrião, com até 20 itens. Arquivos de áudio locais autorizados tocam pela chamada, sem ativar o microfone. O anfitrião pode pausar, avançar ou limpar a fila. Cada ouvinte pode silenciar a música. Os links oficiais de YouTube, Spotify, SoundCloud e Apple Music abrem na plataforma de origem. A reprodução dos links depende de cada participante e não é sincronizada pelo SkyLight.
+
 ## Compartilhar um vídeo com som
 
-1. No Chrome ou Edge para computador, abra o vídeo em outra guia. Na chamada, clique em **Tela** e escolha **Vídeo**. Para documentos, escolha **Texto**.
-2. Mantenha **Incluir áudio da tela** marcado e clique em **Escolher o que compartilhar**. Escolha a guia do vídeo e habilite o áudio dela no seletor do navegador. O áudio de uma janela ou da tela inteira depende do sistema e pode incluir notificações e vozes da chamada.
+1. No Chrome ou Edge para computador, abra o vídeo em outra guia. Na chamada, clique em **Tela** e escolha **720p · 60 fps** para movimento ou **1080p · 30 fps** para priorizar detalhes. Essas opções são metas. Para documentos, escolha **Texto**.
+2. Mantenha **Incluir áudio da tela** marcado e clique em **Escolher o que compartilhar**. Escolha a guia do vídeo e habilite o áudio dela no seletor do navegador. O áudio de uma janela ou da tela inteira depende do sistema e pode incluir notificações. **Evitar retorno das vozes** solicita ao navegador que separe o áudio do SkyLight. Se ele não confirmar essa separação na captura do monitor com som, o app silencia as vozes recebidas no dispositivo do apresentador até o compartilhamento terminar. Para continuar ouvindo, compartilhe apenas uma guia.
 3. Se o navegador entregar só imagem, escolha **Escolher outra fonte** para tentar novamente ou **Continuar sem áudio**. Você pode usar **Trocar fonte** a qualquer momento. Até confirmar uma nova escolha, a tela anterior continua visível. Para interromper o envio imediatamente, clique em **Tela**.
 4. Reproduza o vídeo com som. **Áudio selecionado** indica uma faixa disponível. Com um ouvinte conectado, **Tela com áudio** indica que o navegador registrou sinal de áudio na origem e envio de dados. Alguns navegadores não informam o nível. Se aparecer **Sem sinal de áudio**, confira o volume e o som da guia, depois use **Trocar fonte** se necessário.
-5. O ouvinte pode clicar em **Ativar áudio recebido** se o navegador bloquear a reprodução. Ao ampliar a tela recebida, use **Silenciar tela** ou **Ativar som da tela**. O microfone permanece independente. Ao parar a tela, o app encerra também a faixa de áudio compartilhada.
+5. O ouvinte pode clicar em **Ativar áudio recebido** se o navegador bloquear a reprodução. Clique uma vez para ampliar. Dê dois cliques ou use o botão no canto da transmissão para maximizar. Use **Restaurar** para voltar. Sem suporte a tela cheia, o vídeo ocupa a janela disponível. Na imagem ampliada, use **Silenciar tela** ou **Ativar som da tela**. O microfone permanece independente. Ao parar a tela, o app encerra também a faixa de áudio compartilhada.
 6. Abra **Detalhes** para ver os parâmetros de captura, a resolução enviada, os quadros por segundo, o codificador e limites de CPU ou rede por participante. Clique em **Atualizar dados** para uma nova leitura. A tela precisa ter movimento para medir a taxa efetiva. Para testar 60 fps, use um vídeo a 60 fps em uma guia de pelo menos 1280 × 720.
 
 O app consulta a API Media Capabilities no início da primeira chamada da página. Se houver uma opção fluida e eficiente, ele prioriza esse codec para a tela e mantém as alternativas do WebRTC. O navegador e o driver decidem se usam hardware. A informação de eficiência energética não comprova uso da GPU. No Chrome, consulte também `chrome://gpu` e `chrome://webrtc-internals`. O primeiro mostra capacidades gerais e o segundo oferece estatísticas da conexão ativa.
 
-Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.7.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
+Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.8.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
 
 ## Consumo e privacidade
 
 - Sem bibliotecas de interface em produção, telemetria, notificações em segundo plano, cadastro ou banco local de mensagens.
 - O app cria conexões de mídia só quando pelo menos uma das duas pessoas transmite. As capturas param ao desligar o recurso, sair da chamada ou encerrar a sessão.
-- **Vídeo** solicita 1280 × 720 a 60 fps por padrão. O emissor tenta manter a resolução, com teto de 6 Mbit/s de vídeo por destinatário. O navegador ajusta a qualidade e a taxa efetiva conforme a origem, a rede e a capacidade de codificação. Aumentar a quantidade de participantes também aumenta o consumo. Se faltar fluidez, desligue a câmera ou use **Econômico** (960 × 540 a 24 fps).
+- O compartilhamento solicita 1280 × 720 a 60 fps por padrão e oferece 1920 × 1080 a 30 fps. O emissor tenta manter a resolução, com teto de 6 Mbit/s de vídeo por destinatário. O navegador ajusta a qualidade e a taxa efetiva conforme a origem, a rede e a capacidade de codificação. Aumentar a quantidade de participantes também aumenta o consumo. Se faltar fluidez, desligue a câmera ou use **Econômico** (960 × 540 a 24 fps).
 - Em máquinas com até quatro núcleos lógicos ou até 4 GiB informados, a preferência da câmera é 320 × 180 a 12 fps e **Texto** usa até 1024 × 640 a 6 fps. Nos demais dispositivos, câmera até 640 × 360 a 18 fps e **Texto** até 1440 × 900 a 12 fps.
 - Os filtros de voz são desativados na captura da tela. Com ouvintes conectados, o app verifica localmente se a faixa da tela tem sinal. Se encontrar silêncio, repete a leitura a cada dez segundos até identificar som. As leituras param ao detectar sinal ou encerrar o compartilhamento. As estatísticas detalhadas são consultadas sob demanda. Não são gravadas nem enviadas a terceiros.
 - O teste de repouso mede a página por cinco segundos após a instalação do cache. Registra memória usada pelo JavaScript, tempo de tarefas do renderizador, requisições e gravações em Storage.setItem e IndexedDB.add/put. Não mede RAM total, CPU do sistema ou gravações físicas do navegador.

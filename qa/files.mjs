@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 export const files = {
   'index.html': 'text/html; charset=utf-8',
   'media.css': 'text/css',
+  'room.js': 'text/javascript',
   'call.js': 'text/javascript',
   'install.js': 'text/javascript',
   'sw.js': 'text/javascript',

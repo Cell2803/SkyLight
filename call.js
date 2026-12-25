@@ -5,11 +5,14 @@
 const callLimit = 6;
 const sources = ['mic', 'camera', 'screen'];
 const withScreenAudio = [...sources, 'screenAudio'];
+const withMusic = [...withScreenAudio, 'music'];
+const mediaKind = key => key === 'camera' || key === 'screen' ? 'video' : 'audio';
 const light = (navigator.hardwareConcurrency || 2) <= 4 || navigator.deviceMemory <= 4;
 const videoProfile = {width:1280, height:720, fps:60};
+const fullVideo = {width:1920, height:1080, fps:30};
 const compactVideo = {width:960, height:540, fps:24};
 const textProfile = light ? {width:1024, height:640, fps:6} : {width:1440, height:900, fps:12};
-const transmitting = flags => flags?.mic || flags?.camera || flags?.screen;
+const transmitting = flags => flags?.mic || flags?.camera || flags?.screen || flags?.music;
 const links = new Map();
 const tiles = new Map();
 let localCall = null;
@@ -18,20 +21,21 @@ const callers = () => roster.filter(m => m.call);
 const inRoom = () => mode === 'host' || (mode === 'guest' && hostPeer?.ready && !hostPeer.interrupted);
 const hasScreen = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 const hint = text => { $('callStatus').textContent = text; };
-const screenProfile = () => $('videoMode').checked ? videoProfile : $('compactMode').checked ? compactVideo : textProfile;
+const screenProfile = () => $('videoMode').checked ? videoProfile : $('fullHD').checked ? fullVideo : $('compactMode').checked ? compactVideo : textProfile;
 
 function readFlags(value) {
   if (!value || typeof value.key !== 'string' || !/^[a-zA-Z0-9_-]{12}$/.test(value.key)) return null;
   const flags = {key: value.key, mic: value.mic === true, camera: value.camera === true, screen: value.screen === true};
   // Older clients only negotiate mic/camera/screen. Preserve the distinction between absent and false.
   if (typeof value.screenAudio === 'boolean') flags.screenAudio = flags.screen && value.screenAudio;
+  if (typeof value.music === 'boolean') flags.music = value.music;
   return flags;
 }
 
 function localFlags() {
   if (!localCall) return null;
   const {key, tracks} = localCall;
-  return {key, mic: !!tracks.mic, camera: !!tracks.camera, screen: !!tracks.screen, screenAudio: !!tracks.screenAudio};
+  return {key, mic: !!tracks.mic, camera: !!tracks.camera, screen: !!tracks.screen, screenAudio: !!tracks.screenAudio, music: !!tracks.music};
 }
 
 function announce() {
@@ -49,10 +53,12 @@ function updateCallControls() {
   $('joinCall').title = count >= callLimit ? 'Chamada lotada' : 'Entrar com microfone e câmera desligados';
   $('callCount').textContent = count || '';
   $('call').hidden = !localCall;
+  $('music').hidden = !localCall;
   $('chat').classList.toggle('calling', !!localCall);
   $('tabChat').classList.toggle('calling', !!localCall);
   const sharing = !!localCall?.tracks.screen;
   $('sharing').hidden = !sharing;
+  $('echoNotice').hidden = !localCall?.isolate;
   if (!sharing && $('soundHelp').open) $('soundHelp').close();
   if (!sharing && $('statsDialog').open) $('statsDialog').close();
   if (!localCall && $('screenOptions').open) $('screenOptions').close();
@@ -69,16 +75,24 @@ function updateCallControls() {
     const btn = $(key);
     const active = !!localCall.tracks[key];
     btn.disabled = localCall.pending.has(key) || (!active && (!localCall.accepted || !inRoom()));
+    if (key === 'mic') btn.querySelector('span').textContent = active ? 'Silenciar' : 'Falar';
     btn.setAttribute('aria-pressed', String(active));
-    btn.title = (active ? 'Desativar ' : 'Ativar ') + labels[key];
+    btn.title = (active ? 'Desativar ' : 'Ativar ') + labels[key] + (key === 'mic' ? ' (Alt+M)' : '');
     btn.setAttribute('aria-label', btn.title);
   }
+  const all = $('muteAll');
+  all.disabled = !!localCall.isolate;
+  all.title = localCall.isolate ? 'Vozes silenciadas para evitar retorno' :
+    localCall.deaf ? 'Voltar a ouvir a chamada' : 'Silenciar todas as vozes recebidas';
+  all.setAttribute('aria-label', all.title);
+  all.setAttribute('aria-pressed', String(!!(localCall.deaf || localCall.isolate)));
+  all.querySelector('span').textContent = localCall.deaf || localCall.isolate ? 'Ouvir' : 'Vozes';
   $('screen').hidden = !hasScreen;
 }
 
 $('joinCall').onclick = () => {
   if (!inRoom() || localCall || callers().length >= callLimit) return;
-  localCall = {key: b64(random(9)), tracks: {}, pending: new Set(), accepted: false};
+  localCall = {key: b64(random(9)), tracks: {}, muted: new Set(), pending: new Set(), accepted: false};
   checkScreenCodecs();
   localCall.timer = setTimeout(() => {
     if (localCall && !localCall.accepted) {
@@ -97,6 +111,8 @@ $('joinCall').onclick = () => {
 
 function leaveCall(notify = true) {
   if (!localCall) return;
+  resetMusic();
+  if ($('musicDialog').open) $('musicDialog').close();
   const old = localCall;
   localCall = null;
   clearTimeout(old.timer);
@@ -109,11 +125,25 @@ function leaveCall(notify = true) {
   hint('');
 }
 $('hangup').onclick = () => leaveCall();
+$('mic').setAttribute('aria-keyshortcuts','Alt+M');
+document.addEventListener('keydown', event => {
+  if (!localCall || event.repeat || event.isComposing || event.defaultPrevented ||
+      event.code !== 'KeyM' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.target.closest('input, textarea, select, [contenteditable]') ||
+      document.querySelector('dialog[open]:not(#focusDialog)')) return;
+  event.preventDefault();
+  $('mic').click();
+});
 
 function setSources(changes) {
   const session = localCall;
   if (changes.screen === null) changes.screenAudio = null;
   if ('screenAudio' in changes) {
+    const sound = changes.screenAudio;
+    session.isolate = !!sound && session.avoidEcho &&
+      changes.screen?.getSettings().displaySurface === 'monitor' &&
+      sound.getSettings().restrictOwnAudio !== true;
+    applyVoiceMute();
     clearTimeout(session.soundCheck);
     session.audible = session.silent = false;
   }
@@ -177,6 +207,7 @@ async function captureSource(key, replace = false) {
   updateCallControls();
   const audio = key === 'screen' && $('includeAudio').checked;
   const profile = screenProfile();
+  const avoidEcho = $('avoidEcho').checked;
   let capture;
   try {
     const devices = navigator.mediaDevices;
@@ -185,7 +216,7 @@ async function captureSource(key, replace = false) {
       capture = await devices.getDisplayMedia({
         video: {width:{ideal:width,max:width}, height:{ideal:height,max:height}, frameRate:{ideal:fps,max:fps},
           ...(audio ? {displaySurface:'browser'} : {})},
-        audio: audio ? displayAudio : false, systemAudio: audio ? 'include' : 'exclude',
+        audio: audio ? {...displayAudio, restrictOwnAudio:avoidEcho} : false, systemAudio: audio ? 'include' : 'exclude',
         windowAudio: audio ? 'window' : 'exclude', selfBrowserSurface:'exclude',
       });
     } else {
@@ -202,6 +233,7 @@ async function captureSource(key, replace = false) {
     const sound = audio ? capture.getAudioTracks().find(t => t.readyState === 'live') : null;
     for (const t of capture.getTracks()) if (t !== track && t !== sound) t.stop();
     if (key === 'screen') {
+      session.avoidEcho = avoidEcho;
       session.profile = profile;
       session.wantSound = audio;
       session.motion = profile !== textProfile;
@@ -244,6 +276,10 @@ function routeSignal(from, packet) {
 }
 
 function handleCallPacket(p, x) {
+  if (x.type === 'musicQueue') {
+    if (mode === 'guest' && localCall) receiveQueue(x);
+    return true;
+  }
   if (x.type === 'call' && mode === 'host') {
     const flags = readFlags(x.state);
     if (x.state !== null && !flags) return true;
@@ -251,8 +287,11 @@ function handleCallPacket(p, x) {
       sendWire(p, {type:'callFull'});
       return true;
     }
+    if (flags) flags.music = typeof flags.music === 'boolean' ? false : undefined;
+    const joining = flags && !p.call;
     p.call = flags;
     syncRoster();
+    if (joining) musicWelcome(p);
     return true;
   }
   if (x.type === 'callFull' && mode === 'guest') {
@@ -337,7 +376,7 @@ async function tuneScreen(link) {
   if (!sender?.track || link.pc.connectionState !== 'connected') return;
   try {
     const params = sender.getParameters();
-    const hd = localCall.profile === videoProfile;
+    const hd = localCall.profile === videoProfile || localCall.profile === fullVideo;
     // In motion mode a low initial bandwidth estimate can otherwise lock tab capture at 180p.
     params.degradationPreference = hd ? 'maintain-resolution' : localCall.motion ? 'maintain-framerate' : 'balanced';
     // An explicit sender target also covers a track switched in after text sharing.
@@ -379,7 +418,8 @@ function createLink(member) {
   const pc = newConnection();
   const link = {
     id: member.id, key: member.call.key, pc, offerer: myId() < member.id,
-    slots: typeof member.call.screenAudio === 'boolean' ? withScreenAudio : sources,
+    slots: (mode === 'host' || member.id === 'host') && typeof member.call.music === 'boolean' ? withMusic :
+      typeof member.call.screenAudio === 'boolean' ? withScreenAudio : sources,
     tracks:{}, senders:{}, queue:Promise.resolve(), ice:[], audio:{}, displayStream:new MediaStream(),
   };
   links.set(member.id, link);
@@ -413,7 +453,7 @@ function createLink(member) {
   if (link.offerer) {
     // A fixed transceiver per source keeps camera and screen independent without renegotiation.
     for (const key of link.slots) {
-      const kind = key === 'mic' || key === 'screenAudio' ? 'audio' : 'video';
+      const kind = mediaKind(key);
       setupTransceiver(link, key, pc.addTransceiver(kind, {direction:'sendrecv'}));
     }
     link.queue = pc.createOffer().then(async offer => {
@@ -438,7 +478,7 @@ async function receiveSignal(link, data) {
   if (links.get(link.id) !== link) return;
   if (!link.offerer) {
     const transceivers = pc.getTransceivers();
-    const expected = link.slots === withScreenAudio ? 'audio,video,video,audio' : 'audio,video,video';
+    const expected = link.slots.map(mediaKind).join();
     if (transceivers.map(t => t.receiver.track.kind).join() !== expected) return failLink(link);
     for (const [index, t] of transceivers.entries()) {
       t.direction = 'sendrecv';
@@ -469,6 +509,17 @@ function playRemote(el) {
     updatePlayback();
   });
 }
+function voiceMuted(id) {
+  return !!(localCall?.deaf || localCall?.isolate || localCall?.muted?.has(id));
+}
+$('muteAll').onclick = () => {
+  localCall.deaf = !localCall.deaf;
+  applyVoiceMute();
+  updateCallControls();
+};
+function applyVoiceMute() {
+  for (const link of links.values()) if (link.audio.mic) link.audio.mic.muted = voiceMuted(link.id);
+}
 function attachAudio(link, key, track) {
   const current = link.audio[key];
   if (current?.srcObject?.getAudioTracks()[0] === track) return;
@@ -481,6 +532,8 @@ function attachAudio(link, key, track) {
   const el = current || new Audio();
   if (!current) document.body.append(el);
   link.audio[key] = el;
+  if (key === 'music') el.muted = musicMuted;
+  if (key === 'mic') el.muted = voiceMuted(link.id);
   el.onpause = el.onplaying = () => {
     if (!el.srcObject) return;
     el.blocked = el.paused;
@@ -491,7 +544,7 @@ function attachAudio(link, key, track) {
   playRemote(el);
 }
 const blockedAudio = () => [...links.values()].flatMap(l => Object.values(l.audio)).filter(el => el.blocked);
-let focusedLink;
+let focusedLink, thumbnail;
 function updatePlayback() {
   $('listen').hidden = blockedAudio().length === 0;
   const el = focusedLink?.audio.screenAudio;
@@ -523,30 +576,82 @@ function tile(id, label, track, screen, self, mic) {
     const video = document.createElement('video');
     const caption = document.createElement('span');
     video.autoplay = video.muted = video.playsInline = true;
-    button.className = 'tile' + (screen ? ' presenting' : self ? ' mirror' : '');
-    button.append(video, avatar(label), caption);
-    button.onclick = () => {
-      if (!video.srcObject) return;
+    const container = document.createElement('div');
+    container.className = 'tile' + (screen ? ' presenting' : self ? ' mirror' : '');
+    container.append(button);
+    button.className = 'openTile';
+    if (screen) {
+      const expand = document.createElement('button');
+      expand.className = 'expandTile';
+      expand.title = 'Maximizar transmissão';
+      expand.setAttribute('aria-label',expand.title);
+      expand.innerHTML = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6"/></svg>';
+      expand.onclick = () => openVideo(true);
+      container.append(expand);
+    }
+    let volume;
+    if (!screen && !self) {
+      volume = document.createElement('button');
+      volume.className = 'voiceToggle';
+      volume.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-sound"/><path class="slash" d="M3 3L21 21"/></svg>';
+      container.append(volume);
+      volume.onclick = () => {
+        const muted = localCall.muted;
+        if (muted.has(id)) muted.delete(id);
+        else muted.add(id);
+        applyVoiceMute();
+        drawGallery();
+      };
+    }
+    const muted = $('mic').querySelector('svg').cloneNode(true);
+    muted.classList.add('micOff');
+    muted.setAttribute('aria-hidden','false');
+    muted.setAttribute('role','img');
+    muted.setAttribute('aria-label','Microfone desligado');
+    button.append(video, avatar(label, screen ? null : id), muted, caption);
+    function openVideo(full) {
+      if (!video.srcObject || !button.isConnected) return;
       $('focusTitle').textContent = caption.textContent;
       focusedLink = screen && !self ? links.get(id.split(':')[0]) : null;
       updatePlayback();
+      thumbnail = video;
+      video.pause();
       $('focusVideo').srcObject = video.srcObject;
       $('focusDialog').showModal();
+      if (full) maximize();
+    }
+    button.onclick = event => {
+      clearTimeout(item.openTimer);
+      if (screen && event.detail && event.pointerType !== 'touch') {
+        if (event.detail === 1) item.openTimer = setTimeout(() => openVideo(false), 300);
+      } else openVideo(false);
     };
-    $('gallery').append(button);
+    button.ondblclick = () => {
+      clearTimeout(item.openTimer);
+      openVideo(true);
+    };
+    $('gallery').append(container);
     if (screen) $('gallery').scrollLeft = 0;
-    item = {button, video, caption};
+    item = {button, video, caption, muted, container, volume};
     tiles.set(id, item);
   }
   const {button, caption, video} = item;
   const prev = video.srcObject;
   attachVideo(video, track);
   if (prev && prev !== video.srcObject && $('focusVideo').srcObject === prev) $('focusDialog').close();
+  if (item.volume) {
+    const off = localCall.muted.has(id);
+    item.volume.setAttribute('aria-pressed',String(off));
+    item.volume.title = (off ? 'Voltar a ouvir ' : 'Silenciar ') + label + ' só para mim';
+    item.volume.setAttribute('aria-label',item.volume.title);
+  }
+  if (screen) item.container.querySelector('.expandTile').disabled = !track;
   button.disabled = !track;
   button.title = track ? 'Ampliar ' + label : label;
   video.hidden = !track;
   button.querySelector('.avatar').hidden = !!track;
   caption.textContent = label;
+  item.muted.toggleAttribute('hidden', !!(mic || screen));
   caption.classList.toggle('audible', !!mic);
 }
 
@@ -562,6 +667,7 @@ function drawGallery() {
     const mic = flags.mic && !link?.failed;
     if (link) {
       attachAudio(link, 'mic', mic ? tracks.mic : undefined);
+      if (m.id === 'host') attachAudio(link, 'music', flags.music && !link.failed ? tracks.music : undefined);
       attachAudio(link, 'screenAudio', flags.screenAudio && !link.failed ? tracks.screenAudio : undefined);
     }
     used.add(m.id);
@@ -575,12 +681,48 @@ function drawGallery() {
     if (used.has(id)) continue;
     if (item.video.srcObject && $('focusVideo').srcObject === item.video.srcObject) $('focusDialog').close();
     item.video.srcObject = null;
-    item.button.remove();
+    clearTimeout(item.openTimer);
+    item.container.remove();
+    localCall?.muted.delete(id);
     tiles.delete(id);
   }
   updatePlayback();
 }
+const viewer = $('viewer');
+function syncViewer() {
+  const large = document.fullscreenElement === viewer || viewer.classList.contains('expanded');
+  $('maximize').textContent = large ? 'Restaurar' : 'Maximizar';
+  $('maximize').setAttribute('aria-pressed', String(large));
+}
+function restoreViewer() {
+  viewer.classList.remove('expanded');
+  if (document.fullscreenElement === viewer) document.exitFullscreen().catch(() => {});
+  syncViewer();
+}
+async function maximize() {
+  if (document.fullscreenElement === viewer || viewer.classList.contains('expanded')) return restoreViewer();
+  try {
+    await viewer.requestFullscreen();
+    if (!$('focusDialog').open) restoreViewer();
+  } catch {
+    if ($('focusDialog').open) viewer.classList.add('expanded');
+  }
+  syncViewer();
+}
+$('maximize').onclick = maximize;
+$('focusVideo').ondblclick = maximize;
+document.addEventListener('fullscreenchange', syncViewer);
+$('focusDialog').oncancel = e => {
+  if (viewer.classList.contains('expanded')) {
+    e.preventDefault();
+    restoreViewer();
+  }
+};
 $('focusDialog').onclose = () => {
+  restoreViewer();
+  if ($('focusDialog').open) return;
+  if (thumbnail?.isConnected && thumbnail.srcObject) thumbnail.play().catch(() => {});
+  thumbnail = null;
   focusedLink = null;
   $('focusVideo').srcObject = null;
 };
@@ -661,7 +803,7 @@ async function showScreenStats() {
   if (!track) return;
   const {width,height,frameRate} = track.getSettings();
   checkSound();
-  $('captureStats').textContent = ['Captura', localCall.profile === videoProfile ? 'Vídeo' : localCall.motion ? 'Econômico' : 'Texto',
+  $('captureStats').textContent = ['Captura', localCall.profile === videoProfile ? '720p · 60 fps' : localCall.profile === fullVideo ? '1080p · 30 fps' : localCall.motion ? 'Econômico' : 'Texto',
     width && height && width + ' × ' + height,
     frameRate && Math.round(frameRate) + ' fps configurados',
     $('shareState').textContent].filter(Boolean).join(' · ');
@@ -681,5 +823,184 @@ $('shareStats').onclick = () => {
 };
 $('refreshStats').onclick = showScreenStats;
 
-calls = {updateCallControls, syncCall, localFlags, readFlags, leaveCall, handleCallPacket};
+// Service links are shared as text. Only a file chosen on this device enters Web Audio.
+let queue = [], player = null, musicMuted = false, playing = false;
+function serviceLink(raw) {
+  if (typeof raw !== 'string' || raw.length > 512) return;
+  let url;
+  try { url = new URL(raw); } catch { return; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
+  const host = url.hostname, path = url.pathname;
+  if (['youtube.com','www.youtube.com','music.youtube.com','youtu.be'].includes(host)) {
+    const id = host === 'youtu.be' ? path.slice(1) : path === '/watch' && url.searchParams.get('v');
+    if (/^[\w-]{11}$/.test(id)) return {name:'YouTube · '+id,url:'https://www.youtube.com/watch?v='+id};
+  }
+  if (host==='open.spotify.com' && /^\/(?:intl-[\w-]+\/)?(?:track|album|playlist)\/\w+$/.test(path))
+    return {name:'Spotify · '+path.split('/').pop(),url:url.origin+path};
+  if (['soundcloud.com','www.soundcloud.com'].includes(host) && /^\/[\w-]+\/[\w-]+\/?$/.test(path))
+    return {name:'SoundCloud · '+path.slice(1),url:url.origin+path};
+  if (host==='music.apple.com' && /^\/[a-z]{2}\/(song|album|playlist)\/[^/]+\/[\w.-]+$/.test(path)) {
+    const id = url.searchParams.get('i');
+    return {name:'Apple Music · '+path.split('/')[3],url:url.origin+path+(/^\d+$/.test(id)?'?i='+id:'')};
+  }
+}
+function musicWelcome(p) {
+  if (p.call && queue.length) sendWire(p,queueMessage());
+}
+function queueMessage() {
+  return {type:'musicQueue',playing,items:queue.map(({name,url})=>({name,url}))};
+}
+function receiveQueue(x) {
+  if (!Array.isArray(x.items) || x.items.length>20) return;
+  const items = x.items.map(i=>i?.url ? serviceLink(i.url) :
+    typeof i?.name==='string' && i.name.length<=160 && {name:i.name});
+  if (!items.every(Boolean)) return;
+  queue = items;
+  playing = !!x.playing;
+  showQueue();
+}
+function showQueue(notify=false) {
+  const song = queue[0];
+  $('music').classList.toggle('playing',playing);
+  $('musicStatus').textContent = !song ? 'Fila vazia' : playing ? 'Tocando · '+song.name :
+    song.url ? 'Abra o link para ouvir no serviço de origem.' : 'Na fila · '+song.name;
+  $('musicOwner').hidden = mode !== 'host';
+  $('muteMusic').hidden = mode !== 'guest' || !song || !!song.url;
+  $('muteMusic').textContent = musicMuted ? 'Voltar a ouvir música' : 'Silenciar música para mim';
+  $('playMusic').hidden = !song || !!song.url;
+  $('playMusic').textContent = playing ? 'Pausar' : 'Reproduzir';
+  $('nextMusic').hidden = $('clearMusic').hidden = !song;
+  $('queue').replaceChildren(...queue.map(entry=>{
+    const li = document.createElement('li');
+    if (entry.url) {
+      const a=document.createElement('a');
+      a.href=entry.url;
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      a.textContent=entry.name+' ↗';
+      li.append(a);
+    } else li.textContent=entry.name;
+    return li;
+  }));
+  if (notify && mode==='host') {
+    const packet=queueMessage();
+    for(const p of peers.values()) if (p.ready && p.call) sendWire(p,packet);
+  }
+}
+function stopPlayer() {
+  const active = player;
+  player = null;
+  playing = false;
+  if (active) {
+    active.audio.onended = active.audio.onerror = null;
+    active.output?.stream.getTracks().forEach(track=>track.stop());
+    active.audio.pause();
+    active.audio.removeAttribute('src');
+    active.audio.load();
+    URL.revokeObjectURL(active.url);
+    active.context.close().catch(()=>{});
+  }
+  if (localCall?.tracks.music) setSources({music:null});
+}
+function resetMusic() {
+  const hadItems = !!queue.length;
+  stopPlayer();
+  musicMuted=false;
+  queue=[];
+  $('songLink').value='';
+  $('musicError').textContent='';
+  showQueue(hadItems);
+}
+async function playSong() {
+  const file = queue[0]?.file;
+  if (!file || !localCall || mode!=='host') return;
+  let current=player;
+  $('musicError').textContent='';
+  try {
+    if (!current) {
+      const context=new AudioContext();
+      const audio=new Audio(), url=URL.createObjectURL(file);
+      current=player={audio,context,url};
+      const source=context.createMediaElementSource(audio);
+      const output=context.createMediaStreamDestination();
+      current.source=source;
+      current.output=output;
+      source.connect(output);
+      source.connect(context.destination);
+      audio.src=url;
+      audio.onended=()=>nextSong();
+      audio.onerror=()=>{
+        if (player!==current) return;
+        stopPlayer();
+        $('musicError').textContent='Formato de áudio incompatível.';
+        showQueue(true);
+      };
+    }
+    if (current.output.stream.getAudioTracks()[0].readyState==='ended') {
+      current.source.disconnect(current.output);
+      current.output=current.context.createMediaStreamDestination();
+      current.source.connect(current.output);
+    }
+    await Promise.all([current.context.resume(),current.audio.play()]);
+    if (player!==current) return;
+    if (!localCall.tracks.music) setSources({music:current.output.stream.getAudioTracks()[0]});
+    playing=true;
+    showQueue(true);
+  } catch {
+    if (player!==current) return;
+    stopPlayer();
+    $('musicError').textContent='Não foi possível tocar este arquivo. Confira o formato e tente novamente.';
+    showQueue(true);
+  }
+}
+function nextSong() {
+  const resume=playing;
+  stopPlayer();
+  queue.shift();
+  showQueue(true);
+  if (resume && queue[0]?.file) playSong();
+}
+$('music').onclick=()=>{
+  showQueue();
+  $('musicDialog').showModal();
+};
+$('playMusic').onclick=()=>{
+  if (!playing) return playSong();
+  player.audio.pause();
+  player.context.suspend().catch(()=>{});
+  // Keep the audio element's position, freeing the outgoing connection when otherwise idle.
+  if (localCall.tracks.music) setSources({music:null});
+  playing=false;
+  showQueue(true);
+};
+$('nextMusic').onclick=nextSong;
+$('clearMusic').onclick=resetMusic;
+$('muteMusic').onclick=()=>{
+  musicMuted=!musicMuted;
+  const el=links.get('host')?.audio.music;
+  if (el) el.muted=musicMuted;
+  showQueue();
+};
+$('addLink').onclick=()=>{
+  const entry=serviceLink($('songLink').value.trim());
+  if (!entry || queue.length>=20) {
+    $('musicError').textContent=queue.length>=20?'Fila cheia. Limite de 20 itens.':'Cole o endereço oficial de uma faixa ou vídeo compatível.';
+    return;
+  }
+  queue.push(entry);
+  $('songLink').value=$('musicError').textContent='';
+  showQueue(true);
+};
+$('addLocal').onclick=()=>$('songFile').click();
+$('songFile').onchange=e=>{
+  if (localCall && mode==='host') {
+    const files=[...e.target.files].filter(f=>f.type.startsWith('audio/')).slice(0,20-queue.length);
+    for(const file of files) queue.push({file,name:file.name.slice(0,160)});
+    $('musicError').textContent=files.length===e.target.files.length?'':'Use arquivos de áudio. A fila aceita até 20 itens.';
+    showQueue(true);
+  }
+  e.target.value='';
+};
+
+calls = {resetMusic, updateCallControls, syncCall, localFlags, readFlags, leaveCall, handleCallPacket};
 refresh();
