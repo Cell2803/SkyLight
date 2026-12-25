@@ -1,5 +1,7 @@
 # SkyLight P2P 0.7.0
 
+[Plano de melhorias e testes práticos](MELHORIAS.md)
+
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 
 ## Primeira conversa
