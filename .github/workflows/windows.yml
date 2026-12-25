@@ -1,0 +1,37 @@
+name: SkyLight Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/windows-native']
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_DEV_INCREMENTAL: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Montar a interface e compilar para Windows
+        run: |
+          node desktop/prepare.mjs
+          cargo build --manifest-path desktop/Cargo.toml --locked
+      - name: Abrir o aplicativo no WebView2 sem capturar dispositivos
+        run: |
+          $app = Start-Process desktop/target/debug/skylight.exe -ArgumentList '--check-startup' -PassThru
+          if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Sem resposta da interface' }
+          if ($app.ExitCode -ne 0) { throw "Falha na inicialização $($app.ExitCode)" }
+      - name: Testar o transporte local
+        run: cargo test --manifest-path desktop/Cargo.toml --locked --lib
+        if: always()
+      - name: Verificar retransmissão com dois pares de teste
+        run: cargo test --manifest-path desktop/Cargo.toml --locked --lib online_pair -- --ignored
+        if: always()
