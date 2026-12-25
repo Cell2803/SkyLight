@@ -15,7 +15,8 @@ Priorizar baixo consumo de RAM, CPU e gravações em disco, inclusive em máquin
 - [ ] **01 · Botão para maximizar a transmissão.** Ampliar e restaurar a tela recebida com um botão visível. Testar no computador e no celular, mantendo áudio e chamada ativos.
 - [ ] **02 · Duplo clique na transmissão.** Maximizar com dois cliques na imagem. Testar também a volta ao tamanho anterior e conferir que o clique simples e os controles de áudio continuam funcionando.
 - [ ] **03 · Melhorar a fluidez visual do app.** Comparar rolagem do chat, abertura dos controles e alternância entre telas durante uma chamada. Medir travamentos e consumo em equipamento de baixo desempenho.
-- [ ] **04 · Tentar transmitir em 1080p a 30 fps.** Usar vídeo em movimento com áudio e medir no receptor a resolução, os quadros por segundo, os descartes e a sincronia. Comparar com 720p a 60 fps e com o modo Econômico. Preservar as opções existentes.
+- [ ] **04 · Escolher entre 720p a 60 fps e 1080p a 30 fps.** Antes de iniciar o compartilhamento de tela, permitir que quem transmite escolha entre **1280 × 720 a 60 fps** para priorizar a fluidez e **1920 × 1080 a 30 fps** para priorizar os detalhes. Manter os modos Econômico e Texto. A resolução e a taxa de quadros efetivas dependem da fonte, do dispositivo e da rede.
+  - **Teste prático.** Fazer uma transmissão com cada opção usando o mesmo vídeo em movimento com áudio. Conferir se o app aplica a escolha e medir no receptor a resolução, os quadros por segundo, os descartes e a sincronia do áudio. Comparar também com o modo Econômico.
 
 ## Perfil e chamada
 
