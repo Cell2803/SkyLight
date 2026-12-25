@@ -615,3 +615,62 @@ test('14 fila de links e transmissão de áudio local sem ativar o microfone',as
     for(const c of clients){await c.page.evaluate(()=>reset()).catch(()=>{});await c.context.close();}
   }
 });
+
+test('WebRTC real: tela inteira mantém a chamada audível, com som da guia e troca de microfone', async ({browser}) => {
+  const f = fixture(), clients = [];
+  try {
+    for (let i = 0; i < 2; i++) clients.push(await client(browser, f));
+    const [h, g] = clients.map(c => c.page);
+    await configure(h, 'Lua', 'QA ' + randomUUID());
+    await configure(g, 'Sol');
+    await join(g, await invite(h, true));
+    for (const p of [h, g]) {
+      await p.click('#joinCall');
+      await p.click('#mic');
+    }
+    const playing = (p, key) => p.evaluate(async key => {
+      const link = [...links.values()][0], sound = link?.audio[key];
+      if (!sound || sound.muted || sound.paused || !sound.currentTime) return false;
+      const stats = [...(await link.pc.getStats()).values()];
+      return stats.some(s => s.type === 'inbound-rtp' && s.trackIdentifier === link.tracks[key].id && s.totalAudioEnergy > 0);
+    }, key);
+    for (const p of [h, g]) await expect.poll(() => playing(p, 'mic')).toBe(true);
+    await h.evaluate(() => {
+      const devices = navigator.mediaDevices;
+      const get = devices.getDisplayMedia.bind(devices);
+      devices.getDisplayMedia = async options => {
+        const stream = await get(options);
+        if (options.systemAudio === 'include') {
+          stream.getVideoTracks()[0].getSettings = () => ({displaySurface:'monitor'});
+          window.mix = stream.getAudioTracks()[0];
+          mix.getSettings = () => ({restrictOwnAudio:false});
+        }
+        return stream;
+      };
+    });
+    await h.click('#screen');
+    await h.click('#startScreen');
+    await expect(h.locator('#echoNotice')).toBeVisible();
+    await expect(g.locator('.presenting video')).toBeVisible();
+    expect(await h.evaluate(() => [mix.readyState, [...links.values()][0].senders.screenAudio.track])).toEqual(['ended', null]);
+    expect(await playing(h, 'mic')).toBe(true);
+    await h.click('#tabSound');
+    await expect.poll(() => playing(g, 'screenAudio')).toBe(true);
+    await h.click('#micOptions');
+    await expect(h.locator('#micDevice')).toBeEnabled();
+    const newId = await h.locator('#micDevice option').last().getAttribute('value');
+    await h.selectOption('#micDevice', newId);
+    await h.click('#micApply');
+    await expect.poll(() => h.evaluate(() => [...links.values()][0].senders.mic.track?.getSettings().deviceId)).toBe(newId);
+    for (const p of [h, g]) await expect.poll(() => playing(p, 'mic')).toBe(true);
+    expect(await playing(g, 'screenAudio')).toBe(true);
+    await h.click('#screen');
+    await expect(g.locator('.presenting')).toHaveCount(0);
+    expect(await playing(h, 'mic')).toBe(true);
+  } finally {
+    for (const c of clients) {
+      await c.page.evaluate(() => reset()).catch(() => {});
+      await c.context.close();
+    }
+  }
+});

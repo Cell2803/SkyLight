@@ -1031,6 +1031,9 @@
           <div id="gallery"></div>
           <div id="controls">
             <button id="mic" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-mic"/><path class="slash" d="M3 3L21 21"/></svg><span>Microfone</span></button>
+            <button id="micOptions" aria-label="Escolher microfone" title="Escolher microfone" aria-haspopup="dialog">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
             <button id="muteAll" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-sound"/><path class="slash" d="M3 3L21 21"/></svg><span>Vozes</span></button>
             <button id="camera" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Câmera</span></button>
             <button id="screen" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span>Tela</span></button>
@@ -1038,8 +1041,9 @@
           </div>
           <p id="callStatus" role="status"></p>
           <div id="sharing" hidden>
-            <span id="echoNotice" hidden>Vozes silenciadas neste aparelho para evitar retorno. Compartilhe uma guia para ouvir a chamada.</span>
+            <span id="echoNotice" hidden>O som do sistema pode incluir a chamada. Escolha o áudio de uma guia para evitar retorno.</span>
             <span id="shareState" role="status"></span>
+            <button id="tabSound" class="quiet" hidden>Adicionar áudio de uma guia</button>
             <button id="changeSource" class="quiet" aria-haspopup="dialog">Trocar fonte</button>
             <button id="shareStats" class="quiet" aria-haspopup="dialog">Detalhes</button>
           </div>
@@ -1210,7 +1214,7 @@
     <footer class="wrap">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg> <span id="networkInfo">Conexão direta via WebRTC</span></span
-      ><span>SkyLight P2P · v0.8.0</span>
+      ><span>SkyLight P2P · v0.8.1</span>
     </footer>
     <dialog id="installHelp" aria-labelledby="installTitle">
       <div class="row"><h2 id="installTitle">Instalar SkyLight</h2>
@@ -1271,6 +1275,16 @@
         de retransmissão (TURN), algumas redes móveis ou corporativas podem impedir a conexão direta.
       </p>
     </dialog>
+    <dialog id="micDialog" aria-labelledby="micTitle">
+      <div class="row"><h2 id="micTitle">Escolher microfone</h2>
+        <button class="iconOnly close" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <label for="micDevice">Dispositivo de entrada</label>
+      <select id="micDevice"></select>
+      <p id="micInfo" role="status"></p>
+      <button id="micAccess" class="secondary wide" hidden>Permitir acesso e listar microfones</button>
+      <p>A escolha fica salva neste dispositivo. Se você estiver em silêncio, o microfone só será transmitido ao clicar em Falar.</p>
+      <button id="micApply" class="primary wide">Usar microfone</button>
+    </dialog>
     <dialog id="screenOptions" aria-labelledby="screenTitle">
       <div class="row">
         <h2 id="screenTitle">Compartilhar tela</h2>
@@ -1291,14 +1305,15 @@
       </fieldset>
       <label><input type="checkbox" id="includeAudio" checked /> Incluir áudio da tela</label>
       <label><input type="checkbox" id="avoidEcho" checked /> Evitar retorno das vozes</label>
-      <p>Na tela inteira, se o navegador não separar as vozes, o app silencia a chamada para você durante o compartilhamento.</p>
-      <p>Para ouvir a chamada e transmitir um vídeo com som, selecione a guia e marque <strong>Compartilhar áudio da guia</strong>.</p>
+      <p>Você continua ouvindo a chamada. Se o navegador não separar as vozes do som do sistema, a tela será enviada sem esse som. Você poderá adicionar o áudio de uma guia.</p>
+      <p>Para compartilhar um vídeo com som em uma etapa, selecione a guia e marque <strong>Compartilhar áudio da guia</strong>.</p>
       <button id="startScreen" class="primary wide">Escolher o que compartilhar</button>
     </dialog>
     <dialog id="soundHelp" aria-labelledby="soundTitle">
       <h2 id="soundTitle">A tela está sem áudio</h2>
       <p>O navegador compartilhou só a imagem. No Chrome ou Edge para computador, escolha a guia do vídeo
         e ative o áudio dela no seletor. Algumas janelas e sistemas não oferecem som.</p>
+      <button id="addTabSound" class="secondary wide">Manter imagem e adicionar áudio de uma guia</button>
       <button id="chooseAgain" class="primary wide">Escolher outra fonte</button>
       <button class="secondary wide close">Continuar sem áudio</button>
     </dialog>

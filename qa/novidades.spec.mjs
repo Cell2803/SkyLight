@@ -135,35 +135,129 @@ test('06 trocar foto durante a transmissão e remover após reabrir', async ({ p
   expect(await page.evaluate(() => localStorage.getItem('skylight.photo'))).toBeNull();
 });
 
-test('07 tela inteira com som evita retorno e restaura as vozes', async ({ page }) => {
+test('07 tela inteira preserva as vozes e bloqueia apenas o áudio de sistema não isolado', async ({ page }) => {
   await call(page);
   await page.evaluate(() => {
     const get = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getDisplayMedia = async (options) => {
       const media = await get(options);
-      media.getVideoTracks()[0].getSettings = () => ({ displaySurface: 'monitor' });
-      media.getAudioTracks()[0].getSettings = () => ({ restrictOwnAudio: window.separated });
-      window.requested = options.audio.restrictOwnAudio;
+      const [video] = media.getVideoTracks();
+      const [audio] = media.getAudioTracks();
+      if (options.systemAudio === 'exclude') {
+        window.extra = media;
+        video.getSettings = () => ({ displaySurface: window.surface });
+      } else {
+        window.original = media;
+        video.getSettings = () => ({ displaySurface: 'monitor' });
+        audio.getSettings = () => ({ restrictOwnAudio: window.separated });
+        window.requested = options.audio.restrictOwnAudio;
+      }
       return media;
     };
   });
   for (const separate of [false, true]) {
-    await page.evaluate((value) => {
-      window.separated = value;
-    }, separate);
+    await page.evaluate((value) => { window.separated = value; }, separate);
     await page.click('#screen');
     await page.click('#startScreen');
     await expect(page.locator('#sharing')).toBeVisible();
-    expect(
-      await page.evaluate(() => [
-        window.requested,
-        voiceMuted('test'),
-        localCall.tracks.screenAudio.readyState,
-      ]),
-    ).toEqual([true, !separate, 'live']);
+    await expect(page.locator('#muteAll')).toBeEnabled();
+    expect(await page.evaluate(() => [
+      window.requested, voiceMuted('test'), localFlags().screenAudio, original.getAudioTracks()[0].readyState,
+    ])).toEqual([true, false, separate, separate ? 'live' : 'ended']);
+    if (!separate) {
+      await expect(page.locator('#echoNotice')).toBeVisible();
+      await page.click('#muteAll');
+      expect(await page.evaluate(() => voiceMuted('test'))).toBe(true);
+      await page.click('#muteAll');
+      await page.evaluate(() => { window.surface = 'monitor'; });
+      await page.click('#tabSound');
+      await expect(page.locator('#callStatus')).toContainText('Escolha uma guia');
+      expect(await page.evaluate(() => extra.getTracks().every(t => t.readyState === 'ended'))).toBe(true);
+      await page.evaluate(() => { window.surface = 'browser'; });
+      await page.click('#tabSound');
+      await expect(page.locator('#echoNotice')).toBeHidden();
+      expect(await page.evaluate(() => [
+        localCall.tracks.screen === original.getVideoTracks()[0],
+        localCall.tracks.screenAudio === extra.getAudioTracks()[0],
+        extra.getVideoTracks()[0].readyState, localCall.tracks.screenAudio.readyState, voiceMuted('test'),
+      ])).toEqual([true, true, 'ended', 'live', false]);
+      await page.click('#tabSound');
+      expect(await page.evaluate(() => [localFlags().screenAudio, original.getVideoTracks()[0].readyState]))
+        .toEqual([false, 'live']);
+    }
     await page.click('#screen');
     expect(await page.evaluate(() => voiceMuted('test'))).toBe(false);
+    expect(await page.evaluate(() => extra.getTracks().every(t => t.readyState === 'ended'))).toBe(true);
   }
+});
+
+test('microfone selecionado em silêncio, troca ao vivo, falha, reabertura e padrão', async ({ page }) => {
+  await call(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.click('#tabChat');
+  expect(await page.locator('#controls').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.click('#micOptions');
+  const picker = page.locator('#micDevice');
+  await expect(picker).toBeEnabled();
+  const ids = await picker.locator('option').evaluateAll(options => options.map(o => o.value).filter(Boolean));
+  expect(ids.length).toBeGreaterThanOrEqual(2);
+  await picker.selectOption(ids[0]);
+  await page.click('#micApply');
+  expect(await page.evaluate(() => localFlags().mic)).toBe(false);
+  await page.click('#mic');
+  const current = () => page.evaluate(() => localCall.tracks.mic?.getSettings().deviceId);
+  await expect.poll(current).toBe(ids[0]);
+  await page.evaluate(() => { window.firstMic = localCall.tracks.mic; });
+  await page.click('#micOptions');
+  await picker.selectOption(ids[1]);
+  await page.click('#micApply');
+  await expect.poll(current).toBe(ids[1]);
+  expect(await page.evaluate(() => firstMic.readyState)).toBe('ended');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Ausente', 'NotFoundError'); };
+  });
+  await page.click('#micOptions');
+  await picker.selectOption(ids[0]);
+  await page.click('#micApply');
+  await expect(page.locator('#callStatus')).toContainText('anterior continua ativo');
+  expect(await current()).toBe(ids[1]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('#hangup');
+  await call(page);
+  expect(await page.evaluate(() => preferredMic())).toBe(ids[1]);
+  // Private contexts may rotate device IDs between documents.
+  const known = await page.evaluate(async () => (await navigator.mediaDevices.enumerateDevices())
+    .some(d => d.kind === 'audioinput' && d.deviceId === preferredMic()));
+  await page.click('#mic');
+  if (known) {
+    await expect.poll(current).toBe(ids[1]);
+    await page.click('#mic');
+  } else {
+    await expect(page.locator('#callStatus')).toContainText('Entrada indisponível');
+    expect(await current()).toBeUndefined();
+  }
+  await page.click('#micOptions');
+  await expect(picker).toBeEnabled();
+  await expect(picker).toHaveValue(ids[1]);
+  if (!known) await expect(page.locator('#micApply')).toBeDisabled();
+  await picker.selectOption('');
+  await page.click('#micApply');
+  expect(await page.evaluate(() => [preferredMic(), localFlags().mic])).toEqual(['', false]);
+});
+
+test('nomes de microfones ocultos só pedem acesso ao clicar e a amostra não entra na sala', async ({ page }) => {
+  await call(page);
+  await page.evaluate(() => {
+    const d = navigator.mediaDevices, get = d.getUserMedia.bind(d), list = d.enumerateDevices.bind(d);
+    d.enumerateDevices = () => window.probe ? list() : Promise.resolve([{kind:'audioinput', deviceId:'', label:''}]);
+    d.getUserMedia = async (options) => window.probe = await get(options);
+  });
+  await page.click('#micOptions');
+  await expect(page.locator('#micAccess')).toBeVisible();
+  expect(await page.evaluate(() => !!window.probe)).toBe(false);
+  await page.click('#micAccess');
+  await expect(page.locator('#micDevice option')).toHaveCount(3);
+  expect(await page.evaluate(() => [probe.getAudioTracks()[0].readyState,localFlags().mic])).toEqual(['ended',false]);
 });
 
 test('08 contorno verde indica presença mesmo em silêncio', async ({ page }) => {

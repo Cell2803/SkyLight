@@ -50,3 +50,9 @@ O item 14 permanece parcial. Há fila de links oficiais e reprodução na chamad
 | 08–12 | 0.8.0 | Chamada com três participantes | Borda, microfone, silêncio próprio, individual e geral | Corrigida a exibição do ícone após reativação. Testes repetidos | 0.8.0 |
 | 13 | 0.8.0 | WebRTC, três participantes | Foto, vídeo e arquivo binário comparados byte a byte. Cancelamento durante chamada | Passaram no laboratório | 0.8.0 |
 | 14 | 0.8.0 | WebRTC, dois participantes | Fila para quatro serviços e áudio local de teste com pausa, retomada e silêncio | Parcial. Somente os arquivos autorizados são transmitidos | 0.8.0 |
+
+## Revisão 0.8.1
+
+- **Correção do item 07.** A transmissão preserva as vozes locais e as escolhas individuais de silêncio. O apresentador pode enviar a tela inteira e, separadamente, o áudio de uma guia se o navegador não conseguir excluir a chamada do áudio do sistema. O modo antigo que silenciava os participantes foi removido.
+- **Escolha de microfone.** A seta ao lado de Falar permite selecionar uma entrada antes ou durante a chamada e voltar ao padrão. Uma entrada salva indisponível exige nova escolha para impedir a abertura automática de outro microfone.
+- **Validação.** Dois participantes em Chromium com WebRTC, microfones virtuais e captura de monitor simulada. Verificar reprodução da chamada nos dois lados, bloqueio do som misturado, recepção do áudio da guia e troca de entrada sem desligar a transmissão. Repetir com monitor e headset físicos no Windows para conferir o suporte do navegador.

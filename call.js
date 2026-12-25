@@ -58,7 +58,9 @@ function updateCallControls() {
   $('tabChat').classList.toggle('calling', !!localCall);
   const sharing = !!localCall?.tracks.screen;
   $('sharing').hidden = !sharing;
-  $('echoNotice').hidden = !localCall?.isolate;
+  $('echoNotice').hidden = !sharing || !localCall.blockedMix || !!localCall.tracks.screenAudio;
+  $('tabSound').hidden = !sharing || !localCall.wantSound || (!!localCall.tracks.screenAudio && !localCall.tabAudio);
+  $('tabSound').textContent = localCall?.tabAudio ? 'Parar áudio da guia' : 'Adicionar áudio de uma guia';
   if (!sharing && $('soundHelp').open) $('soundHelp').close();
   if (!sharing && $('statsDialog').open) $('statsDialog').close();
   if (!localCall && $('screenOptions').open) $('screenOptions').close();
@@ -68,31 +70,30 @@ function updateCallControls() {
     $('shareState').textContent = !sound ? 'Tela sem áudio' : sound.muted ? 'Áudio suspenso'
       : localCall.silent ? 'Sem sinal de áudio' : localCall.audible ? 'Tela com áudio' : 'Áudio selecionado';
     $('shareState').classList.toggle('warning', !!(sound?.muted || localCall.silent || (!sound && localCall.wantSound)));
-    $('changeSource').disabled = localCall.pending.has('screen') || !inRoom();
+    $('tabSound').disabled = $('changeSource').disabled = localCall.pending.has('screen') || !inRoom();
   }
   const labels = {mic:'microfone', camera:'câmera', screen:'compartilhamento de tela'};
   for (const key of sources) {
     const btn = $(key);
     const active = !!localCall.tracks[key];
-    btn.disabled = localCall.pending.has(key) || (!active && (!localCall.accepted || !inRoom()));
+    btn.disabled = (localCall.pending.has(key) && !active) || (!active && (!localCall.accepted || !inRoom()));
     if (key === 'mic') btn.querySelector('span').textContent = active ? 'Silenciar' : 'Falar';
     btn.setAttribute('aria-pressed', String(active));
     btn.title = (active ? 'Desativar ' : 'Ativar ') + labels[key] + (key === 'mic' ? ' (Alt+M)' : '');
     btn.setAttribute('aria-label', btn.title);
   }
   const all = $('muteAll');
-  all.disabled = !!localCall.isolate;
-  all.title = localCall.isolate ? 'Vozes silenciadas para evitar retorno' :
-    localCall.deaf ? 'Voltar a ouvir a chamada' : 'Silenciar todas as vozes recebidas';
+  $('micOptions').disabled = localCall.pending.has('mic') || !inRoom() || !localCall.accepted;
+  all.title = localCall.deaf ? 'Voltar a ouvir a chamada' : 'Silenciar todas as vozes recebidas';
   all.setAttribute('aria-label', all.title);
-  all.setAttribute('aria-pressed', String(!!(localCall.deaf || localCall.isolate)));
-  all.querySelector('span').textContent = localCall.deaf || localCall.isolate ? 'Ouvir' : 'Vozes';
+  all.setAttribute('aria-pressed', String(!!(localCall.deaf)));
+  all.querySelector('span').textContent = localCall.deaf ? 'Ouvir' : 'Vozes';
   $('screen').hidden = !hasScreen;
 }
 
 $('joinCall').onclick = () => {
   if (!inRoom() || localCall || callers().length >= callLimit) return;
-  localCall = {key: b64(random(9)), tracks: {}, muted: new Set(), pending: new Set(), accepted: false};
+  localCall = {key: b64(random(9)), micId: preferredMic(), tracks: {}, muted: new Set(), pending: new Set(), accepted: false};
   checkScreenCodecs();
   localCall.timer = setTimeout(() => {
     if (localCall && !localCall.accepted) {
@@ -111,6 +112,7 @@ $('joinCall').onclick = () => {
 
 function leaveCall(notify = true) {
   if (!localCall) return;
+  if (micDialog.open) micDialog.close();
   resetMusic();
   if ($('musicDialog').open) $('musicDialog').close();
   const old = localCall;
@@ -135,15 +137,101 @@ document.addEventListener('keydown', event => {
   $('mic').click();
 });
 
+// Store only the device ID scoped by this browser to this origin. Never send it to peers.
+function preferredMic() {
+  try { return localStorage.getItem('skylight.mic') || ''; } catch { return ''; }
+}
+function selectMic(session, id) {
+  session.micId = id;
+  hint(session.tracks.mic ? 'Microfone alterado.' : 'Entrada escolhida. Clique em Falar para ativar.');
+  try {
+    if (id) localStorage.setItem('skylight.mic', id);
+    else localStorage.removeItem('skylight.mic');
+  } catch { hint('Microfone escolhido apenas para esta chamada.'); }
+}
+
+const micDialog = $('micDialog');
+const micDevice = $('micDevice');
+let micScan = 0;
+async function listMics(requestAccess = false) {
+  const scan = ++micScan;
+  const session = localCall;
+  const devices = navigator.mediaDevices;
+  const info = $('micInfo');
+  const selected = micDevice.value;
+  $('micApply').disabled = micDevice.disabled = true;
+  $('micAccess').hidden = true;
+  info.classList.remove('warning');
+  info.textContent = 'Procurando microfones…';
+  try {
+    // Some browsers hide names until permission is granted. This stream never enters the call.
+    if (requestAccess && !session.tracks.mic) {
+      const test = await devices.getUserMedia({audio:true});
+      test.getTracks().forEach(track => track.stop());
+    }
+    const inputs = (await devices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId);
+    if (scan !== micScan || session !== localCall || !micDialog.open) return;
+    const standard = inputs.find(d => d.deviceId === 'default');
+    micDevice.replaceChildren(new Option(standard?.label || 'Padrão do sistema', ''));
+    for (const d of inputs) {
+      if (d !== standard) micDevice.add(new Option(d.label || 'Microfone ' + micDevice.length, d.deviceId));
+    }
+    const missing = selected && !inputs.some(d => d.deviceId === selected);
+    if (missing) {
+      const item = new Option('Microfone escolhido indisponível', selected);
+      item.disabled = true;
+      micDevice.add(item);
+    }
+    micDevice.value = selected;
+    const hidden = !inputs.some(d => d.label);
+    $('micAccess').hidden = !hidden || !!session.tracks.mic;
+    info.classList.toggle('warning', !!missing);
+    info.textContent = hidden ? 'Para mostrar os nomes, permita um acesso breve ao microfone. Nada será enviado à chamada.'
+      : missing ? 'Conecte o microfone ou escolha outra entrada.'
+      : session.tracks.mic ? 'Em uso agora · ' + session.tracks.mic.label : 'Seu microfone está desligado.';
+  } catch {
+    if (scan !== micScan || session !== localCall || !micDialog.open) return;
+    info.classList.add('warning');
+    info.textContent = 'Não foi possível listar os microfones. Confira a permissão do navegador.';
+    $('micAccess').hidden = !devices?.getUserMedia || !!session.tracks.mic;
+  } finally {
+    if (scan === micScan) {
+      micDevice.disabled = false;
+      micDevice.onchange();
+    }
+  }
+}
+micDevice.onchange = () => {
+  $('micApply').disabled = !micDevice.selectedOptions.length || micDevice.selectedOptions[0].disabled;
+};
+const refreshMics = () => { if (micDialog.open) listMics(); };
+$('micOptions').onclick = () => {
+  micDevice.replaceChildren(new Option('Entrada atual', localCall.micId));
+  micDialog.showModal();
+  navigator.mediaDevices?.addEventListener('devicechange', refreshMics);
+  listMics();
+};
+micDialog.onclose = () => {
+  if (micDialog.open) return;
+  ++micScan;
+  navigator.mediaDevices?.removeEventListener('devicechange', refreshMics);
+  micDevice.replaceChildren();
+};
+$('micAccess').onclick = () => listMics(true);
+$('micApply').onclick = async () => {
+  const session = localCall;
+  const id = micDevice.value;
+  micDialog.close();
+  if (id === session.micId) return;
+  if (session.tracks.mic && !await captureSource('mic', true, id)) return;
+  if (session === localCall) selectMic(session, id);
+};
+
 function setSources(changes) {
   const session = localCall;
   if (changes.screen === null) changes.screenAudio = null;
   if ('screenAudio' in changes) {
-    const sound = changes.screenAudio;
-    session.isolate = !!sound && session.avoidEcho &&
-      changes.screen?.getSettings().displaySurface === 'monitor' &&
-      sound.getSettings().restrictOwnAudio !== true;
-    applyVoiceMute();
+    session.tabAudio = !!changes.screenAudio && !('screen' in changes);
     clearTimeout(session.soundCheck);
     session.audible = session.silent = false;
   }
@@ -162,6 +250,7 @@ function setSources(changes) {
       track.onended = () => {
         if (session !== localCall || track !== session.tracks[key]) return;
         setSources({[key]: null});
+        if (key === 'mic') hint('Microfone desconectado. Escolha uma entrada na seta ao lado de Falar.');
         if (key === 'screenAudio') hint('O áudio da tela foi encerrado. A imagem continua sendo enviada.');
       };
     } else delete session.tracks[key];
@@ -199,7 +288,45 @@ $('chooseAgain').onclick = () => {
 // Keep playback on the source device. Voice processing can suppress the very audio being shared.
 const displayAudio = {echoCancellation:false, autoGainControl:false, noiseSuppression:false,
   voiceIsolation:false, suppressLocalAudioPlayback:false};
-async function captureSource(key, replace = false) {
+// When the system mix contains the call, keep the monitor video and get only
+// the audio of another tab. A display picker always requires a video request.
+$('addTabSound').onclick = () => {
+  $('soundHelp').close();
+  $('tabSound').click();
+};
+$('tabSound').onclick = async () => {
+  const session = localCall;
+  const screen = session?.tracks.screen;
+  if (!screen || session.pending.has('screen') || !inRoom()) return;
+  if (session.tabAudio) return setSources({screenAudio:null});
+  session.pending.add('screen');
+  updateCallControls();
+  let media, keep;
+  try {
+    media = await navigator.mediaDevices.getDisplayMedia({
+      video:{displaySurface:'browser', frameRate:{max:1}}, audio:{...displayAudio, restrictOwnAudio:true},
+      systemAudio:'exclude', windowAudio:'exclude', selfBrowserSurface:'exclude', surfaceSwitching:'exclude',
+    });
+    if (localCall !== session || session.tracks.screen !== screen || !inRoom()) return;
+    const tab = media.getVideoTracks()[0];
+    const audio = media.getAudioTracks().find(t => t.readyState === 'live');
+    if (tab?.getSettings().displaySurface !== 'browser' || !audio) {
+      hint('Escolha uma guia de vídeo e marque Compartilhar áudio da guia. A imagem continua igual.');
+      return;
+    }
+    setSources({screenAudio:audio});
+    keep = audio;
+  } catch {
+    if (localCall === session && session.tracks.screen === screen)
+      hint('Nenhum áudio adicionado. A transmissão continua com a mesma imagem.');
+  } finally {
+    for (const track of media?.getTracks() || []) if (track !== keep) track.stop();
+    session.pending.delete('screen');
+    if (session === localCall) updateCallControls();
+  }
+};
+
+async function captureSource(key, replace = false, micId = localCall?.micId) {
   const session = localCall;
   if (!session?.accepted || !inRoom() || session.pending.has(key) || (!replace && session.tracks[key])) return;
   const previous = session.tracks[key];
@@ -221,7 +348,8 @@ async function captureSource(key, replace = false) {
       });
     } else {
       capture = await devices.getUserMedia(key === 'mic'
-        ? {audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}
+        ? {audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true,
+            ...(micId ? {deviceId:{exact:micId}} : {})}}
         : {video: {width: {ideal: light ? 320 : 640}, height: {ideal: light ? 180 : 360},
             frameRate: {ideal: light ? 12 : 18}}});
     }
@@ -230,23 +358,38 @@ async function captureSource(key, replace = false) {
       capture.getTracks().forEach(t => t.stop());
       return;
     }
-    const sound = audio ? capture.getAudioTracks().find(t => t.readyState === 'live') : null;
+    if (key === 'mic' && micId && track.getSettings().deviceId !== micId) {
+      throw new DOMException('Entrada diferente da escolhida', 'NotFoundError');
+    }
+    let sound = audio ? capture.getAudioTracks().find(t => t.readyState === 'live') : null;
+    if (key === 'screen') {
+      // Filter the outbound mix before attaching a sender. Incoming playback is independent.
+      session.blockedMix = !!sound && avoidEcho && track.getSettings().displaySurface !== 'browser'
+        && sound.getSettings().restrictOwnAudio !== true;
+      if (session.blockedMix) sound = null;
+    }
     for (const t of capture.getTracks()) if (t !== track && t !== sound) t.stop();
     if (key === 'screen') {
-      session.avoidEcho = avoidEcho;
       session.profile = profile;
       session.wantSound = audio;
       session.motion = profile !== textProfile;
       track.contentHint = session.motion ? 'motion' : 'detail';
       setSources({screen:track, screenAudio:sound || null});
-      if (audio && !sound && session.tracks.screen) {
+      if (audio && !sound && !session.blockedMix && session.tracks.screen) {
         hint('O navegador enviou só a imagem. Para ter som, compartilhe uma guia e permita o áudio dela.');
         $('soundHelp').showModal();
       }
     } else setSources({[key]:track});
+    return session.tracks[key] === track;
   } catch (error) {
     capture?.getTracks().forEach(t => t.stop());
     if (session !== localCall) return;
+    if (key === 'mic' && (micId || previous)) {
+      hint((session.tracks.mic ? 'O microfone anterior continua ativo.' : 'Microfone desligado.') +
+        (error.name === 'NotAllowedError' ? ' Confira a permissão do navegador.' :
+        ' Entrada indisponível. Escolha outro microfone na seta ao lado do botão.'));
+      return;
+    }
     const label = {mic:'Microfone', camera:'Câmera', screen:'Compartilhamento'}[key];
     hint(label + (error.name === 'NotAllowedError' ? ' sem permissão ou cancelado. Confira as permissões do navegador.'
       : error.name === 'NotFoundError' ? ' indisponível. Confira o dispositivo.'
@@ -510,7 +653,7 @@ function playRemote(el) {
   });
 }
 function voiceMuted(id) {
-  return !!(localCall?.deaf || localCall?.isolate || localCall?.muted?.has(id));
+  return !!(localCall?.deaf || localCall?.muted?.has(id));
 }
 $('muteAll').onclick = () => {
   localCall.deaf = !localCall.deaf;
