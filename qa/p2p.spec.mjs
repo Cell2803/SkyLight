@@ -34,18 +34,17 @@ async function client(browser,f){
  }
  return {context,page};
 }
-async function configure(p,n,r,pw){
- await p.locator('#nick').fill(n);await p.locator('#room').fill(r);
- if(pw)await p.locator('#password').fill(pw);else await p.locator('#gen').click();
+async function configure(p,n,r){
+ await p.locator('#nick').fill(n);
+ if(r)await p.locator('#room').fill(r);
 }
 async function invite(p,first=false){
  await p.locator(first?'#host':'#newInvite').click();
- await expect(p.locator('#outgoing')).toHaveValue(/^[a-z]+-[a-z]+$/);
- return p.locator('#outgoing').inputValue();
+ await expect(p.locator('#copyLink')).toBeVisible();
+ return p.evaluate(()=>inviteURL());
 }
-async function join(p,w){
- await p.locator('#guest').click();
- await p.locator('#incoming').fill(w.toUpperCase().replace('-',' '));
+async function join(p,link){
+ await p.goto(link);
  await p.locator('#accept').click();
  await expect(p.locator('#presence')).toHaveText('Conectado ao anfitrião');
 }
@@ -55,21 +54,20 @@ test('WebRTC real: anfitrião, dois convidados, mensagens, histórico e encerram
  try{
   for(let i=0;i<3;i++)clients.push(await client(browser,f));
   const [h,g,b]=clients.map(c=>c.page), room='QA '+randomUUID();
-  await test.step('gerar senha e convite',async()=>{
-   await configure(h,'Anfitrião QA',room);
-   await expect(h.locator('#password')).toHaveValue(/^[A-Za-z0-9_-]{22}$/);
-  });
-  const password=await h.locator('#password').inputValue();
-  const words=await invite(h,true);
-  await test.step('senha incorreta recusada',async()=>{
-   await configure(b,'Convidado B',room,password[0]==='A'?'B'+password.slice(1):'A'+password.slice(1));
-   await b.locator('#guest').click();await b.locator('#incoming').fill(words);await b.locator('#accept').click();
+  await configure(h,'Anfitrião QA',room);
+  await expect(h.locator('#direct')).toBeChecked();
+  await expect(h.locator('input[type=password]')).toHaveCount(0);
+  const link=await invite(h,true);
+  await test.step('link alterado recusado',async()=>{
+   await configure(b,'Convidado B');
+   await b.goto(link.replace(/convite=(.)/,(_,first)=>'convite='+(first==='A'?'B':'A')));
+   await b.locator('#accept').click();
    await expect(b.locator('#status')).toContainText('indisponível');
    await expect(b.locator('#send')).toBeDisabled();
    await b.locator('#stop').click();
   });
   await test.step('pareamento real e mensagens em duas direções',async()=>{
-   await configure(g,'Convidado A',room,password);await join(g,words);
+   await configure(g,'Convidado A');await join(g,link);
    await expect(h.locator('#presence')).toContainText('1 convidado');
    const stats=await g.evaluate(async()=>{
     const report=await hostPeer.pc.getStats();
@@ -88,7 +86,7 @@ test('WebRTC real: anfitrião, dois convidados, mensagens, histórico e encerram
    await expect(h.locator('#history img')).toHaveCount(0);
   });
   await test.step('segundo convidado e histórico',async()=>{
-   await configure(b,'Convidado B',room,password);await join(b,await invite(h));
+   await configure(b,'Convidado B');await join(b,await invite(h));
    await expect(h.locator('#presence')).toContainText('2 convidado');
    await expect(b.locator('#history')).toContainText('Olá, anfitrião QA');
    await send(b,'Mensagem do terceiro QA');
@@ -96,7 +94,7 @@ test('WebRTC real: anfitrião, dois convidados, mensagens, histórico e encerram
   });
   await test.step('encerrar sessão desconecta os clientes',async()=>{
    await h.locator('#stop').click();
-   await expect(h.locator('#password')).toHaveValue('');
+   expect(await h.evaluate(()=>secret)).toBe('');
    for(const p of [h,g,b])await expect(p.locator('#send')).toBeDisabled();
   });
  }finally{
@@ -115,13 +113,15 @@ test('formulário, cancelamento, expiração e criptografia',async({browser})=>{
   });
   expect(tamperRejected).toBe(true);
   await p.locator('#cancelInvite').click();
-  await expect(p.locator('#outgoing')).toHaveValue('');
+  await expect(p.locator('#copyLink')).toBeHidden();
+   expect(await p.evaluate(()=>secret)).toBe('');
   await expect(p.locator('#newInvite')).toBeVisible();
   if(!live){
    await expect.poll(()=>f.records.size).toBe(0);
    await invite(p);
    for(const v of f.records.values())v.expires=0;
-   await expect(p.locator('#outgoing')).toHaveValue('');
+   await expect(p.locator('#copyLink')).toBeHidden();
+   expect(await p.evaluate(()=>secret)).toBe('');
    await expect(p.locator('#status')).toContainText('indisponível');
   }
  }finally{await p.evaluate(()=>reset()).catch(()=>{});await c.context.close()}
@@ -169,32 +169,33 @@ test('convite por link no celular, participantes e mensagens não lidas', async 
     }));
     await h.locator('#nick').fill('Lua');
     await h.locator('#room').fill(room);
-    const words = await invite(h, true);
-    const password = await h.locator('#password').inputValue();
-    expect(password).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    await expect(h.locator('#password')).toHaveAttribute('type','password');
+    const invitation = await invite(h, true);
+    await expect(h.locator('input[type=password]')).toHaveCount(0);
     await expect(h.locator('#remaining')).toHaveText(/^[0-5]:[0-5]\d$/);
     await h.locator('#copyLink').click();
     const link = new URL(await h.evaluate(() => window.lastCopy));
     expect(link.search).toBe('');
-    expect(link.href).not.toContain(password);
-    expect(Object.fromEntries(new URLSearchParams(link.hash.slice(1)))).toEqual({sala:room,convite:words});
+    expect(link.href).toEqual(invitation);
+    expect(link.hash).toMatch(/^#convite=[\w-]{43}$/);
+    const record = JSON.stringify([...f.records]);
+    expect(record).not.toContain(link.hash.slice(9));
+    expect(record).not.toContain(room);
+    expect(decodeURIComponent(link.href)).not.toContain(room);
     expect(link.origin).toBe(new URL(h.url()).origin);
 
     await g.goto(link.href);
     await observeConnections(g);
     expect(new URL(g.url()).hash).toBe('');
-    await expect(g.locator('#room')).toHaveValue(room);
-    await expect(g.locator('#password')).toHaveValue('');
+    await expect(g.locator('#room')).toBeHidden();
+    await expect(g.locator('#instructions')).toContainText('P2P direto');
     await expect(g.locator('#host')).toBeHidden();
     await g.locator('#nick').fill('Sol');
-    await g.locator('#password').fill(password);
-    await g.locator('#guest').click();
-    await expect(g.locator('#incoming')).toHaveValue(words);
     await g.locator('#accept').click();
     await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
     await expect(g.locator('#chat')).toBeVisible();
     await expect(h.locator('#copyLink')).toBeHidden();
+    await expect(g.locator('#title')).toContainText(room);
+    for(const p of [h,g])expect(await p.evaluate(()=>secret)).toBe('');
     await expect(h.locator('#remaining')).toHaveText('');
     await expect(g.locator('#count')).toHaveText('2');
     await g.locator('#members').click();
@@ -230,8 +231,8 @@ test('link inválido não inicia sessão e pode ser descartado com segurança', 
   await expect(page.locator('#status')).toContainText('Link inválido');
   await expect(page.locator('#room')).toHaveValue('');
   await expect(page.locator('#send')).toBeDisabled();
-  await page.goto('/#sala=Teste&convite=lua-sol');
-  await expect(page.locator('#room')).toHaveValue('Teste');
+  await page.goto('/#convite=' + 'A'.repeat(43));
+  await expect(page.locator('#accept')).toBeVisible();
   await page.locator('#dismiss').click();
   await expect(page.locator('#room')).toHaveValue('');
   await expect(page.locator('#incoming')).toHaveValue('');
@@ -261,10 +262,10 @@ test('entrada volta a funcionar após perder a apresentação e a confirmação'
     }
     const [h, g] = contexts.map(c => c.pages()[0]);
     await configure(h, 'Lua', room);
-    const words = await invite(h, true);
+    const link = await invite(h, true);
     await send(h, 'Antes de entrar');
-    await configure(g, 'Sol', room, await h.locator('#password').inputValue());
-    await join(g, words);
+    await configure(g, 'Sol');
+    await join(g, link);
     await expect(g.locator('#count')).toHaveText('2');
     await expect(h.locator('#count')).toHaveText('2');
     await expect(g.locator('#history .msg p')).toHaveText(['Antes de entrar']);
@@ -281,9 +282,10 @@ test('entrada volta a funcionar após perder a apresentação e a confirmação'
     await expect(g.locator('#send')).toBeDisabled();
     await expect(h.locator('#count')).toHaveText('1');
     await expect(g.locator('#incoming')).toHaveValue('');
-    const nextWords = await invite(h);
-    await g.goto(await h.evaluate(() => inviteURL()));
-    await expect(g.locator('#incoming')).toHaveValue(nextWords);
+    const nextLink = await invite(h);
+    expect(nextLink).not.toBe(link);
+    await g.goto(nextLink);
+    await expect(g.locator('#incoming')).toBeHidden();
     await g.locator('#accept').click();
     await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
     await expect(h.locator('#count')).toHaveText('2');
@@ -304,30 +306,30 @@ test('sair enquanto o serviço responde não altera a próxima sessão', async (
   for (const room of ['Primeira sala', 'Segunda sala']) {
     await configure(page, 'Lua', room);
     await page.locator('#guest').click();
-    await page.locator('#incoming').fill('lua-sol');
+    await page.locator('#incoming').fill(new URL('/#convite=' + 'A'.repeat(43), page.url()).href);
     await page.locator('#accept').click();
     await expect(page.locator('#stop')).toBeEnabled();
     if (room === 'Primeira sala') {
       await page.waitForFunction(() => requests.length === 1);
       await page.locator('#stop').click();
-      await expect(page.locator('#password')).toHaveValue('');
+      expect(await page.evaluate(()=>secret)).toBe('');
     }
   }
   await page.waitForFunction(() => requests.length === 2);
   await page.evaluate(() => requests[1]({status:'unavailable'}));
   await expect(page.locator('#status')).toContainText('indisponível');
-  await page.goto('/#sala=Segunda+sala&convite=lua-cafe');
-  await expect(page.locator('#incoming')).toHaveValue('lua-cafe');
+  await page.goto('/#convite=' + 'A'.repeat(42) + 'Q');
+  await expect(page.locator('#incoming')).toBeHidden();
   await page.evaluate(() => requests[0]({status:'unavailable'}));
-  await expect(page.locator('#status')).toContainText('Novo convite recebido');
-  await expect(page.locator('#sideTitle')).toHaveText('Segunda sala');
+  await expect(page.locator('#status')).toHaveText('');
+  await expect(page.locator('#sideTitle')).toHaveText('Entrar por link');
   await expect(page.locator('#accept')).toBeEnabled();
-  await page.locator('#stop').click();
+  await page.locator('#dismiss').click();
   await expect(page.locator('#host')).toBeEnabled();
   await expect(page.locator('#send')).toBeDisabled();
 });
 
-test('chamada em grupo, compartilhamento, correção da senha e remoção', async ({browser}) => {
+test('chamada em grupo, compartilhamento, troca de link e remoção', async ({browser}) => {
   const f = fixture(), clients = [], errors = [];
   try {
     for (let i = 0; i < 3; i++) clients.push(await client(browser, f));
@@ -339,27 +341,21 @@ test('chamada em grupo, compartilhamento, correção da senha e remoção', asyn
     }));
     await h.reload();
     await configure(h,'Lua',room);
-    await invite(h,true);
-    const pw = await h.locator('#password').inputValue();
+    const link = await invite(h,true);
     await h.locator('#shareLink').click();
     const data = await h.evaluate(() => window.shared);
     expect(Object.keys(data).sort()).toEqual(['title','url']);
-    expect(JSON.stringify(data)).not.toContain(pw);
+    expect(data.url).toBe(link);
     await g.setViewportSize({width:390, height:844});
-    await g.goto(data.url);
     await g.locator('#nick').fill('Sol');
-    await g.locator('#password').fill((pw[0] === 'A' ? 'B' : 'A') + pw.slice(1));
     await g.locator('#guest').click();
+    await g.locator('#incoming').fill('https://example.com/' + new URL(link).hash);
     await g.locator('#accept').click();
-    await expect(g.locator('#status')).toContainText('indisponível');
-    await g.locator('#editEntry').click();
-    await expect(g.locator('#room')).toHaveValue(room);
-    await expect(g.locator('#password')).toHaveValue('');
-    await g.locator('#password').fill(pw);
-    await g.locator('#guest').click();
+    await expect(g.locator('#status')).toContainText('Link inválido');
+    await g.locator('#incoming').fill(data.url);
     await g.locator('#accept').click();
     await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
-    await configure(b,'Estrela',room,pw);
+    await configure(b,'Estrela');
     await join(b,await invite(h));
     for (const p of [h,g,b]) {
       await p.locator('#joinCall').click();

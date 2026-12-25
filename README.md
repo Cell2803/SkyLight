@@ -1,29 +1,42 @@
-# SkyLight P2P 0.6.0
+# SkyLight P2P 0.7.0
 
 Chat em português com comunidades temporárias. O anfitrião mantém a sala aberta e distribui as mensagens por canais de dados WebRTC. Não há cadastro nem importação de contas, amigos ou mensagens do Online Alpha.
 
 ## Primeira conversa
 
-1. Abra o site em HTTPS, escolha um apelido e dê um nome à comunidade. Clique em **Criar sala**. Se o campo de senha estiver vazio, o app gera uma senha aleatória.
-2. Copie o link do convite e envie a senha por um canal separado. O link contém o nome da comunidade e duas palavras no fragmento da URL. Quem recebe o link pode ver esses dados. A senha fica fora dele.
-3. O convidado abre o link, preenche apelido e senha e confirma a entrada. Também é possível informar a comunidade e as duas palavras manualmente.
-4. Para convidar outra pessoa, gere um novo convite. Cada um vale por cinco minutos e é de uso único. A sala aceita até 20 convidados.
+1. Abra o [SkyLight](https://superb-croissant-2636e0.netlify.app/), escolha um apelido e dê um nome à comunidade.
+2. Mantenha **P2P direto** para usar a rede habitual ou escolha **Radmin VPN** se todos os PCs estiverem na mesma rede virtual. Clique em **Criar sala**.
+3. Copie ou compartilhe o link em particular. Quem tiver o link pode usá-lo. Cada convite vale por cinco minutos e admite uma pessoa. Gere um novo link para cada convidado, até 20 por sala.
+4. O convidado abre o link, confirma o modo indicado, informa o apelido e escolhe **Entrar na sala**. No aplicativo instalado, também pode usar **Tenho um link** para colar o endereço completo. Não há senha nem código adicional no SkyLight.
 5. Abra a lista de participantes no cabeçalho da conversa. No celular, alterne entre **Sala** e **Conversa**. Encerrar a sessão limpa a tela local. Quando o anfitrião sai, a sala deixa de funcionar.
 
-O Supabase auxilia a troca de dados de negociação criptografados. O anfitrião lê e retransmite as mensagens para a sala. Cada participante mantém até 300 mensagens em memória. Novos convidados recebem até 30 mensagens recentes. O transporte direto pode falhar em redes que exigem um servidor TURN.
+O fragmento do link contém uma chave aleatória de 32 bytes. Ao abrir o convite, o app retira o fragmento da barra de endereços. A chave ainda pode estar na área de transferência ou no aplicativo pelo qual o convite foi enviado. Para invalidar um link pendente, escolha **Cancelar convite**.
+
+O Supabase recebe um identificador derivado da chave e do modo de rede e os dados de negociação criptografados, incluindo o nome da comunidade. A chave e o conteúdo do chat ficam fora dessa troca. O anfitrião lê e retransmite as mensagens para a sala. Cada participante mantém até 300 mensagens em memória. Novos convidados recebem até 30 mensagens recentes.
+
+## Escolha da rede
+
+**P2P direto** é o padrão para computadores e celulares. Usa WebRTC e STUN para tentar uma conexão direta. Algumas combinações de NAT e firewall impedem essa conexão mesmo quando o servidor STUN responde nos dois lados. Não há um servidor TURN configurado.
+
+**Radmin VPN** é uma opção para PCs Windows. Instale o [Radmin VPN](https://www.radmin-vpn.com/) separadamente em cada PC. Criem ou entrem na mesma rede no programa e confiram se os participantes estão online. Usem Chrome ou Edge atualizados. O anfitrião escolhe Radmin VPN ao criar a sala. O link seleciona o mesmo modo no outro PC. Para mudar de modo, crie outra sala.
+
+- Se o navegador ocultar o adaptador, o app oferece a opção **Permitir microfone e tentar de novo**. A permissão pode fazer o navegador mostrar as interfaces de rede. A captura para imediatamente, sem gravação ou envio de áudio. A permissão pode continuar válida no navegador. É possível revogá-la nas configurações do site.
+- A detecção usa a faixa IPv4 26.x.x.x normalmente atribuída pelo Radmin VPN. O navegador não informa o nome do adaptador nem comprova que o programa está instalado. Se o endereço continuar oculto ou a faixa for outra, o convite ficará indisponível nesse modo.
+- Chat e chamadas negociam somente endereços locais UDP dessa faixa, sem consultar o STUN público. O app verifica o par selecionado pelo WebRTC e encerra a conexão se a rota mudar para fora da faixa. O sistema operacional e a VPN controlam o transporte. O modo não cria uma VPN nem altera rotas ou regras do Windows.
+- Se a conexão falhar, confira se os PCs aparecem online um para o outro e se o firewall permite o navegador nessa rede. Mantenha a proteção do Windows ativa. A troca de convites nos dois modos requer internet.
 
 ## Quando a conexão falha
 
 - Se faltar a confirmação de entrada, o convidado repete a apresentação até três vezes pelo canal aberto. Essas tentativas não consomem outro convite.
 - Durante uma interrupção, o convidado mantém o rascunho local. Se o canal voltar em até 20 segundos, o envio é reativado. Se ele fechar ou não se recuperar, peça outro convite ao anfitrião.
-- Para voltar à mesma sala com a mesma senha, abra o novo link na aba da sessão ou informe as novas palavras. Confirme em **Conectar**. Ao entrar novamente, o histórico local é substituído pelas mensagens recentes da sala.
-- É possível sair mesmo enquanto o serviço de convites está respondendo. Para mudar de sala ou senha, encerre a sessão e preencha os novos dados.
+- Para voltar à mesma sala, abra um link novo ou cole o endereço completo. Ao confirmar a entrada, o histórico local é substituído pelas mensagens recentes da sala.
+- É possível sair enquanto o serviço de convites está respondendo. Convites criados até a versão 0.6.0 são incompatíveis com o novo formato. Atualize todos os participantes e gere novos links.
 
 ## Instalação e chamadas
 
 Abra [SkyLight](https://superb-croissant-2636e0.netlify.app) e use **Instalar**. A versão instalável é um aplicativo web progressivo (PWA). O sistema abre uma janela própria usando o motor de navegação já instalado. No Chrome ou Edge para computador e Android, use o comando de instalação. No Safari do iPhone e iPad, escolha Compartilhar → Adicionar à Tela de Início. No Safari para macOS use Arquivo → Adicionar ao Dock. O aplicativo pode ser desinstalado pelo sistema ou pelo navegador.
 
-Após a primeira carga online, a interface pode abrir offline. O cache guarda somente arquivos estáticos da interface. Convites precisam de internet. A senha nunca acompanha o link, inclusive em **Compartilhar link**. Para corrigir a senha antes de conectar, use **Corrigir dados de entrada**. O anfitrião pode abrir a lista de participantes, escolher **Remover** e confirmar. O participante desconectado precisa de outro convite.
+Após a primeira carga online, a interface pode abrir offline. O cache guarda somente arquivos estáticos da interface. Convites precisam de internet. O anfitrião pode abrir a lista de participantes, escolher **Remover** e confirmar. O participante desconectado precisa de outro convite.
 
 Na conversa, toque no telefone. As pessoas entram na chamada sem transmitir. Cada uma pode ligar microfone, câmera e tela separadamente. Clique na imagem para ampliar. O botão **Sair** encerra apenas a chamada. O navegador pode solicitar permissão a cada uso. Se o módulo de chamadas estiver indisponível, o chat de texto continua funcionando.
 
@@ -40,7 +53,7 @@ As chamadas aceitam até seis pessoas. O anfitrião encaminha a sinalização da
 
 O app consulta a API Media Capabilities no início da primeira chamada da página. Se houver uma opção fluida e eficiente, ele prioriza esse codec para a tela e mantém as alternativas do WebRTC. O navegador e o driver decidem se usam hardware. A informação de eficiência energética não comprova uso da GPU. No Chrome, consulte também `chrome://gpu` e `chrome://webrtc-internals`. O primeiro mostra capacidades gerais e o segundo oferece estatísticas da conexão ativa.
 
-Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.6.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
+Para usar todas as correções, atualize o anfitrião e os convidados para a versão 0.7.0 ou posterior. Para atualizar a versão instalada, abra com internet, aguarde o carregamento, feche todas as abas e janelas do SkyLight e reabra. Verifique a versão no rodapé. A instalação e o pareamento devem ser feitos pelo endereço HTTPS publicado.
 
 ## Consumo e privacidade
 

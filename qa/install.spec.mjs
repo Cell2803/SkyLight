@@ -28,7 +28,7 @@ test('instalação, abertura offline e privacidade dos dados da sala',async ({pa
   expect(dimensions).toEqual(['192x192','512x512','512x512']);
   await page.locator('#nick').fill('Apelido temporário');
   await page.locator('#room').fill('Comunidade temporária');
-  await page.locator('#gen').click();
+  await page.locator('#radmin').check();
   const cached = await page.evaluate(async () => {
     const cache = await caches.open((await caches.keys()).find(n => n.startsWith('skylight-shell-')));
     return (await cache.keys()).map(r => r.url).sort();
@@ -42,7 +42,8 @@ test('instalação, abertura offline e privacidade dos dados da sala',async ({pa
     expect(await page.evaluate(() => fetch('/?uncached').then(() => false, () => true))).toBe(true);
     // Chromium can report a network adapter even when requests cannot leave the browser.
     expect(await page.locator('#offline').isVisible()).toBe(await page.evaluate(() => !navigator.onLine));
-    await expect(page.locator('#password')).toHaveValue('');
+    await expect(page.locator('#direct')).toBeChecked();
+    expect(await page.evaluate(()=>secret)).toBe('');
     await expect(page.locator('#nick')).toHaveValue('');
     await expect(page.locator('#room')).toHaveValue('');
     await page.locator('#help').click();

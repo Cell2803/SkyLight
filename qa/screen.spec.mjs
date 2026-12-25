@@ -19,11 +19,10 @@ test('chat disponível se a mídia chegar tarde ou o arquivo estiver bloqueado',
       await page.goto('/', {waitUntil: failure === 'blocked' ? 'load' : 'commit'});
       await page.locator('#nick').fill('Lua');
       await page.locator('#room').fill('Grupo');
-      await page.locator('#gen').click();
       await page.locator('#guest').click();
       await expect(page.locator('#accept')).toBeVisible();
-      await expect(page.locator('#status')).toContainText('duas palavras');
-      await page.locator('#stop').click();
+      await expect(page.locator('#incoming')).toBeVisible();
+      await page.locator('#dismiss').click();
       await page.evaluate(() => { nick = 'Lua'; room = 'Grupo'; showMode('host'); });
       await page.locator('#message').fill('Mensagem antes da mídia');
       await page.locator('#send').click();
@@ -51,11 +50,10 @@ test('abertura do HTML extraído carrega scripts relativos e não compartilha o 
   await page.goto(pathToFileURL(resolve('index.html')).href);
   await page.locator('#nick').fill('Lua');
   await page.locator('#room').fill('Grupo');
-  await page.locator('#gen').click();
   await page.locator('#guest').click();
   await expect(page.locator('#accept')).toBeVisible();
   expect(await page.evaluate(() => typeof calls?.updateCallControls)).toBe('function');
-  expect(await page.evaluate(() => new URL(inviteURL()).origin)).toBe('https://superb-croissant-2636e0.netlify.app');
+  expect(await page.evaluate(() => inviteBase().origin)).toBe('https://superb-croissant-2636e0.netlify.app');
   expect(errors).toEqual([]);
 });
 

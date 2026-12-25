@@ -376,7 +376,7 @@ function setupTransceiver(link, key, transceiver) {
 }
 
 function createLink(member) {
-  const pc = new RTCPeerConnection({iceServers: [{urls:'stun:stun.l.google.com:19302'}]});
+  const pc = newConnection();
   const link = {
     id: member.id, key: member.call.key, pc, offerer: myId() < member.id,
     slots: typeof member.call.screenAudio === 'boolean' ? withScreenAudio : sources,
@@ -388,6 +388,10 @@ function createLink(member) {
     if (links.get(link.id) !== link) return;
     if (pc.connectionState === 'failed') return failLink(link);
     if (pc.connectionState === 'connected') {
+      if (network === 'radmin') {
+        guardVPN(pc.getSenders()[0]?.transport?.iceTransport, () => failLink(link));
+        if (link.failed) return;
+      }
       clearTimeout(link.timer);
       tuneScreen(link);
       checkSound();
@@ -395,7 +399,8 @@ function createLink(member) {
     drawGallery();
   };
   pc.onicecandidate = e => {
-    if (e.candidate) signal(link, {ice:e.candidate.toJSON()});
+    if (e.candidate && (network !== 'radmin' || vpnCandidate(e.candidate.candidate)))
+      signal(link, {ice:e.candidate.toJSON()});
   };
   pc.ontrack = e => {
     if (links.get(link.id) !== link) return;
@@ -413,7 +418,7 @@ function createLink(member) {
     }
     link.queue = pc.createOffer().then(async offer => {
       await pc.setLocalDescription(offer);
-      signal(link, {type:'offer', sdp:pc.localDescription.sdp});
+      signal(link, {type:'offer', sdp:routeSDP(pc.localDescription.sdp)});
     }).catch(() => failLink(link));
   }
 }
@@ -422,13 +427,14 @@ async function receiveSignal(link, data) {
   const pc = link.pc;
   if (link.failed || links.get(link.id) !== link || !data) return;
   if (data.ice && typeof data.ice.candidate === 'string') {
+    if (network === 'radmin' && !vpnCandidate(data.ice.candidate)) return;
     if (pc.remoteDescription) await pc.addIceCandidate(data.ice);
     else if (link.ice.length < 64) link.ice.push(data.ice);
     return;
   }
   if (pc.remoteDescription || data.type !== (link.offerer ? 'answer' : 'offer') ||
       typeof data.sdp !== 'string' || data.sdp.length > 60000) return;
-  await pc.setRemoteDescription({type:data.type, sdp:data.sdp});
+  await pc.setRemoteDescription({type:data.type, sdp:routeSDP(data.sdp)});
   if (links.get(link.id) !== link) return;
   if (!link.offerer) {
     const transceivers = pc.getTransceivers();
@@ -439,7 +445,7 @@ async function receiveSignal(link, data) {
       setupTransceiver(link, link.slots[index], t);
     }
     await pc.setLocalDescription(await pc.createAnswer());
-    signal(link, {type:'answer', sdp:pc.localDescription.sdp});
+    signal(link, {type:'answer', sdp:routeSDP(pc.localDescription.sdp)});
   }
   for (const candidate of link.ice.splice(0)) await pc.addIceCandidate(candidate);
 }

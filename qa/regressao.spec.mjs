@@ -28,20 +28,17 @@ test('regressão: convite de uso único, tentativas de sinalização e limites d
  const room='QA regressão '+randomUUID();
  try{
   const h=await newClient('Anfitrião QA'),g=await newClient('Convidado QA'),b=await newClient('Reutilização QA');
-  await h.locator('#gen').click();const pw=await h.locator('#password').inputValue();
-  await h.locator('#host').click();await expect(h.locator('#outgoing')).toHaveValue(/^[a-z]+-[a-z]+$/);
-  const words=await h.locator('#outgoing').inputValue();
+  await h.locator('#host').click();await expect(h.locator('#copyLink')).toBeVisible();
+  const link=await h.evaluate(()=>inviteURL());
   await test.step('recuperação após dois erros HTTP 503',async()=>{
-   await g.locator('#password').fill(pw);await g.locator('#guest').click();
-   await g.locator('#incoming').fill(words);await g.locator('#accept').click();
+   await g.goto(link);await g.locator('#accept').click();
    await expect(g.locator('#presence')).toHaveText('Conectado ao anfitrião');
    await expect(h.locator('#presence')).toContainText('1 convidado');
    expect(failuresObserved).toBe(2);
   });
   await test.step('convite já utilizado não permite outro ingresso',async()=>{
    await expect.poll(()=>records.size).toBe(0);
-   await b.locator('#password').fill(pw);await b.locator('#guest').click();
-   await b.locator('#incoming').fill(words);await b.locator('#accept').click();
+   await b.goto(link);await b.locator('#accept').click();
    await expect(b.locator('#status')).toContainText('indisponível');
    await expect(b.locator('#send')).toBeDisabled();
   });
