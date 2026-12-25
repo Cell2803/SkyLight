@@ -1,0 +1,46 @@
+#help { margin-left:auto }
+#assisted { color: var(--mint); background:#114039; border-color:#226753; padding:5px 10px }
+#summary:not([hidden]) ~ #assistOption, #vpnHint:not([hidden]) ~ #assistOption, #tabSound { display:none }
+#assistOption { margin:12px 0 0; padding:10px 12px; border:1px solid var(--border); background:#0a1526; border-radius:12px }
+#assistOption label { cursor:pointer; font-size:14px; display:flex; gap:8px; align-items:center; margin:0; color:var(--text) }
+#assistOption input { width:16px; height:16px; margin:0; accent-color:var(--accent) }
+#assistOption small { display:block; margin-top:5px; color:var(--muted); font-size:12px; line-height:1.45 }
+#screenOptions { width:min(790px,95vw); border-radius:22px; padding:23px 26px; background:linear-gradient(145deg,#14243b,#0d192c 65%); border:1px solid #304762 }
+#screenOptions::backdrop {background:#020a17c9}
+#screenOptions h2 {font-size:22px}
+.castGrid {display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:22px; margin:18px 0}
+.castStage {position:relative; display:grid; place-items:center; width:100%; aspect-ratio:16/9; background:radial-gradient(ellipse at 50% 32%,#19375a,#071326 85%); border:1px solid #345273; border-radius:14px; overflow:hidden}
+.castStage video {position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#030812}
+#sourceEmpty {display:grid; justify-items:center; gap:5px; font-size:15px}
+#sourceEmpty svg {color:var(--accent); height:42px; width:42px; margin-bottom:6px}
+#screenOptions small {color:#a2b8d1; line-height:1.4}
+.castLine,.castBottom,.castBottom span {display:flex; align-items:center; gap:10px; justify-content:space-between}
+.castLine {margin-top:10px}
+#sourceName {font-size:12px; color:var(--muted); text-overflow:ellipsis; white-space:nowrap; overflow:hidden}
+#pickSource {flex:none; color:var(--accent); padding:0 11px; min-height:34px; font-size:13px}
+#screenOptions fieldset {margin:0; display:flex; flex-direction:column}
+#screenOptions legend {font-weight:600; color:#d4e2f5}
+#screenOptions .qualityGrid {gap:10px; margin-top:10px; flex:1}
+#screenOptions .qualityGrid label {position:relative; margin:0; padding:13px; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:6px; font-weight:650; font-size:15px}
+#screenOptions .qualityGrid small {margin-top:3px; font-size:12px}
+#screenOptions .qualityGrid label:has(:checked) {background:#10304a; box-shadow:inset 0 0 0 1px var(--accent)}
+#screenOptions .castAudio {padding:14px; gap:15px; background:#0b172a; border:1px solid var(--border); border-radius:13px; font-weight:600}
+.castAudio svg {color:var(--accent); flex:none}
+#screenOptions .castAudio input {appearance:none; width:42px; height:24px; background:#394d68; margin-left:auto; border-radius:20px; display:grid; align-items:center; padding:3px}
+#screenOptions .castAudio input::before {content:""; display:block; width:18px; height:18px; border-radius:50%; background:#f4faff}
+#screenOptions .castAudio input:checked {background:var(--accent)}
+#screenOptions .castAudio input:checked::before {transform:translateX(18px); background:#081b31}
+.castBottom {margin-top:20px}
+.castBottom span {font-size:13px; color:#abc1db; gap:7px}
+.castBottom span svg {color:var(--mint); width:16px}
+#startScreen {padding:0 24px; min-height:44px}
+#focusDialog {border-color:#294363; background:#0a1526; border-radius:16px}
+#viewer .row {padding:5px 0 12px}
+#focusVideo {background:#030814; border-radius:10px}
+#viewer:fullscreen #focusVideo, #viewer.expanded #focusVideo {border-radius:0}
+@media (max-width:730px) {
+  .castGrid {grid-template-columns:minmax(0,1fr); gap:12px; margin:10px 0}
+  #screenOptions {width:min(480px,96vw); padding:16px}
+  #screenOptions .qualityGrid label {flex-direction:row; align-items:center; justify-content:flex-start; padding:8px; font-size:13px}
+  .castBottom span {font-size:12px}
+}

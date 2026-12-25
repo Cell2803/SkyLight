@@ -1,0 +1,14 @@
+{
+  "productName": "SkyLight",
+  "version": "0.9.0",
+  "identifier": "com.cell2803.skylight",
+  "build": { "frontendDist": "dist" },
+  "app": {
+    "windows": [{
+      "create":false, "label":"main", "title":"SkyLight", "width":1140, "height":760,
+      "minWidth":420, "minHeight":520, "useHttpsScheme":true
+    }],
+    "security": { "csp": "default-src 'none'; script-src 'self' blob:; style-src 'self'; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob:; img-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost https://erljpfuzoefojqifiqas.supabase.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" }
+  },
+  "bundle": { "active":false, "icon":["icons/icon.ico"] }
+}

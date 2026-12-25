@@ -119,7 +119,7 @@ function leaveCall(notify = true) {
   localCall = null;
   clearTimeout(old.timer);
   clearTimeout(old.soundCheck);
-  for (const track of Object.values(old.tracks)) track.stop();
+  for (const track of Object.values(old.tracks)) stopSource(track);
   for (const link of links.values()) dropLink(link);
   if (notify) announce();
   drawGallery();
@@ -227,6 +227,12 @@ $('micApply').onclick = async () => {
   if (session === localCall) selectMic(session, id);
 };
 
+function stopSource(track) {
+  if (!track) return;
+  window.skyDesktop?.release(track);
+  track.stop();
+}
+
 function setSources(changes) {
   const session = localCall;
   if (changes.screen === null) changes.screenAudio = null;
@@ -236,7 +242,7 @@ function setSources(changes) {
     session.audible = session.silent = false;
   }
   for (const [key, track] of Object.entries(changes)) {
-    session.tracks[key]?.stop();
+    stopSource(session.tracks[key]);
     if (track) {
       session.tracks[key] = track;
       if (key === 'screenAudio') {
@@ -326,7 +332,7 @@ $('tabSound').onclick = async () => {
   }
 };
 
-async function captureSource(key, replace = false, micId = localCall?.micId) {
+async function captureSource(key, replace = false, micId = localCall?.micId, preview = null) {
   const session = localCall;
   if (!session?.accepted || !inRoom() || session.pending.has(key) || (!replace && session.tracks[key])) return;
   const previous = session.tracks[key];
@@ -340,7 +346,10 @@ async function captureSource(key, replace = false, micId = localCall?.micId) {
     const devices = navigator.mediaDevices;
     if (key === 'screen') {
       const {width, height, fps} = profile;
-      capture = await devices.getDisplayMedia({
+      if (preview) {
+        capture = preview;
+        if (audio) await window.skyDesktop.addAudio(preview);
+      } else capture = await devices.getDisplayMedia({
         video: {width:{ideal:width,max:width}, height:{ideal:height,max:height}, frameRate:{ideal:fps,max:fps},
           ...(audio ? {displaySurface:'browser'} : {})},
         audio: audio ? {...displayAudio, restrictOwnAudio:avoidEcho} : false, systemAudio: audio ? 'include' : 'exclude',
@@ -355,14 +364,14 @@ async function captureSource(key, replace = false, micId = localCall?.micId) {
     }
     const track = key === 'mic' ? capture.getAudioTracks()[0] : capture.getVideoTracks()[0];
     if (session !== localCall || session.tracks[key] !== previous || !inRoom() || !track || track.readyState !== 'live') {
-      capture.getTracks().forEach(t => t.stop());
+      capture.getTracks().forEach(stopSource);
       return;
     }
     if (key === 'mic' && micId && track.getSettings().deviceId !== micId) {
       throw new DOMException('Entrada diferente da escolhida', 'NotFoundError');
     }
     let sound = audio ? capture.getAudioTracks().find(t => t.readyState === 'live') : null;
-    if (key === 'screen') {
+    if (key === 'screen' && !preview) {
       // Filter the outbound mix before attaching a sender. Incoming playback is independent.
       session.blockedMix = !!sound && avoidEcho && track.getSettings().displaySurface !== 'browser'
         && sound.getSettings().restrictOwnAudio !== true;
@@ -370,19 +379,22 @@ async function captureSource(key, replace = false, micId = localCall?.micId) {
     }
     for (const t of capture.getTracks()) if (t !== track && t !== sound) t.stop();
     if (key === 'screen') {
+      if (preview) session.blockedMix = false;
       session.profile = profile;
       session.wantSound = audio;
       session.motion = profile !== textProfile;
       track.contentHint = session.motion ? 'motion' : 'detail';
       setSources({screen:track, screenAudio:sound || null});
-      if (audio && !sound && !session.blockedMix && session.tracks.screen) {
+      if (preview && audio && !sound) {
+        hint('O Windows não conseguiu isolar o áudio. A imagem e a chamada continuam ativas.');
+      } else if (audio && !sound && !session.blockedMix && session.tracks.screen) {
         hint('O navegador enviou só a imagem. Para ter som, compartilhe uma guia e permita o áudio dela.');
         $('soundHelp').showModal();
       }
     } else setSources({[key]:track});
     return session.tracks[key] === track;
   } catch (error) {
-    capture?.getTracks().forEach(t => t.stop());
+    capture?.getTracks().forEach(stopSource);
     if (session !== localCall) return;
     if (key === 'mic' && (micId || previous)) {
       hint((session.tracks.mic ? 'O microfone anterior continua ativo.' : 'Microfone desligado.') +
@@ -478,6 +490,7 @@ function syncCall() {
 function dropLink(link) {
   links.delete(link.id);
   clearTimeout(link.timer);
+  window.skyDesktop?.forget(link.pc);
   link.pc.close();
   clearPlayback(link);
 }
@@ -485,6 +498,7 @@ function failLink(link) {
   if (links.get(link.id) !== link || link.failed) return;
   link.failed = true;
   clearTimeout(link.timer);
+  window.skyDesktop?.forget(link.pc);
   link.pc.close();
   clearPlayback(link);
   hint('Falha na mídia. Saia da chamada e entre novamente. O chat continua disponível.');
@@ -601,7 +615,7 @@ function createLink(member) {
     }
     link.queue = pc.createOffer().then(async offer => {
       await pc.setLocalDescription(offer);
-      signal(link, {type:'offer', sdp:routeSDP(pc.localDescription.sdp)});
+      signal(link, {type:'offer', assist:await window.skyDesktop?.identity(pc), sdp:routeSDP(pc.localDescription.sdp)});
     }).catch(() => failLink(link));
   }
 }
@@ -628,8 +642,9 @@ async function receiveSignal(link, data) {
       setupTransceiver(link, link.slots[index], t);
     }
     await pc.setLocalDescription(await pc.createAnswer());
-    signal(link, {type:'answer', sdp:routeSDP(pc.localDescription.sdp)});
+    signal(link, {type:'answer', assist:await window.skyDesktop?.identity(pc), sdp:routeSDP(pc.localDescription.sdp)});
   }
+  window.skyDesktop?.pair(pc, data.assist, link.offerer);
   for (const candidate of link.ice.splice(0)) await pc.addIceCandidate(candidate);
 }
 

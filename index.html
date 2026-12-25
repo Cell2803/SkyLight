@@ -1537,7 +1537,9 @@
       function newConnection() {
         // Both chat and calls use the same network. Radmin needs no public ICE server.
         const iceServers = network === 'radmin' ? [] : [{ urls: 'stun:stun.l.google.com:19302' }];
-        return new RTCPeerConnection({ iceServers });
+        const pc = new RTCPeerConnection({ iceServers });
+        if (network === 'p2p') window.skyDesktop?.prepare(pc);
+        return pc;
       }
       function vpnAddress(ip) {
         return /^26(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(ip);
@@ -1673,6 +1675,7 @@
         clearTimeout(p.recoveryTimer);
         try {
           p.dc?.close();
+          window.skyDesktop?.forget(p.pc);
           p.pc.close();
         } catch {}
         peers.delete(p.id);
@@ -2151,7 +2154,7 @@
         }
       }
       function inviteBase() {
-        return location.protocol === 'file:'
+        return location.protocol === 'file:' || location.hostname === 'tauri.localhost'
           ? new URL('https://superb-croissant-2636e0.netlify.app/')
           : new URL(location.pathname, location.origin);
       }
@@ -2243,11 +2246,12 @@
           await iceDone(p.pc);
           if (generation !== epoch || p.closed) return;
           const sdp = chatDescription(p.pc.localDescription);
+          const assist = await window.skyDesktop?.identity(p.pc);
           for (let i = 0; i < 3; i++) {
             const key = b64(random(32));
             secret = key;
             const [token, code] = await Promise.all([
-              tokenFor(key), seal({ kind: 'offer', room, id: p.id, sdp }),
+              tokenFor(key), seal({ kind: 'offer', room, id: p.id, sdp, assist }),
             ]);
             if (generation !== epoch || p.closed) return;
             const r = await exchange('create', token, code);
@@ -2302,6 +2306,7 @@
             throw Error('Resposta inválida. Gere outro convite.');
           await p.pc.setRemoteDescription(chatDescription(x.sdp));
           if (generation !== epoch || p.closed) return;
+          window.skyDesktop?.pair(p.pc, x.assist, true);
           pending = null;
           clearInvite();
           connectionTimeout(p);
@@ -2343,12 +2348,14 @@
           await p.pc.setLocalDescription(await p.pc.createAnswer());
           await iceDone(p.pc);
           if (generation !== epoch || p.closed) return;
-          const code = await seal({ kind: 'answer', room, id: x.id, sdp: chatDescription(p.pc.localDescription) });
+          const assist = await window.skyDesktop?.identity(p.pc);
+          const code = await seal({ kind: 'answer', room, id: x.id, assist, sdp: chatDescription(p.pc.localDescription) });
           if (generation !== epoch || p.closed) return;
           const result = await exchange('answer', token, code);
           if (generation !== epoch || p.closed) return;
           secret = '';
           if (result.status !== 'sent') throw Error('Convite já usado ou expirado.');
+          window.skyDesktop?.pair(p.pc, x.assist, false);
           connectionTimeout(p);
           if (!p.ready) status('Aguardando conexão · ' + networkLabel() + '…', true);
         } catch (e) {
